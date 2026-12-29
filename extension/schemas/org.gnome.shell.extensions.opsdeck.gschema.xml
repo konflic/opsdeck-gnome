@@ -68,6 +68,33 @@
       <summary>Docker refresh interval in seconds</summary>
     </key>
 
+    <!-- Clipboard history is opt-in. No clipboard contents go into settings. -->
+    <key name="enable-clipboard" type="b">
+      <default>false</default>
+      <summary>Remember new text copies in memory</summary>
+    </key>
+    <key name="show-clipboard-counter" type="b">
+      <default>false</default>
+      <summary>Show the number of clipboard items in the top bar</summary>
+    </key>
+    <key name="clipboard-limit" type="i">
+      <range min="1" max="100"/>
+      <default>15</default>
+      <summary>Maximum recent items, excluding pins</summary>
+    </key>
+    <key name="clipboard-paused" type="b">
+      <default>false</default>
+      <summary>Pause capture of new clipboard items</summary>
+    </key>
+    <key name="clipboard-shortcut-enabled" type="b">
+      <default>false</default>
+      <summary>Enable the shortcut for clipboard search</summary>
+    </key>
+    <key name="opsdeck-open-clipboard" type="as">
+      <default>['&lt;Control&gt;F9']</default>
+      <summary>Open clipboard history</summary>
+    </key>
+
     <!-- Module options -->
     <key name="system-panel-metric" type="s">
       <choices>

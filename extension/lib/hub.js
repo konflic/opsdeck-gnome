@@ -7,6 +7,7 @@
 //   fetch({force})          → data            required, cheap, runs on every poll
 //   count(data, settings)   → number          one of these two, for the top bar:
 //   gauge(data, settings)   → {value, unit, level} | null   (a % or °, not a count)
+//   watch(changed), unwatch()  optional, subscribe to changes instead of polling
 //   fetchDetails()          → details         optional, expensive, only while the
 //   detailsGapMs            number            source'sourceState tab is on screen
 //   displayKeys             string[]          settings that only need a re-render
@@ -18,7 +19,7 @@ import {Emitter} from './emitter.js';
 import {CancelledError} from './scope.js';
 import {SourceError} from './source.js';
 
-export const SOURCE_IDS = ['system', 'ports', 'ssh', 'docker'];
+export const SOURCE_IDS = ['system', 'ports', 'ssh', 'docker', 'clipboard'];
 
 // Errors after which old data would be misleading rather than useful.
 const CLEARS_DATA = new Set(['missing', 'daemon', 'permission']);
@@ -61,7 +62,9 @@ export class Hub extends Emitter {
 
         this._settingsIds = SOURCE_IDS.flatMap(sourceId => [
             settings.connect(`changed::enable-${sourceId}`, () => this._applyEnabled(sourceId)),
-            settings.connect(`changed::refresh-interval-${sourceId}`, () => this._schedule(sourceId)),
+            ...(sources[sourceId].watch ? [] : [
+                settings.connect(`changed::refresh-interval-${sourceId}`, () => this._schedule(sourceId)),
+            ]),
             ...(sources[sourceId].displayKeys ?? []).map(key =>
                 settings.connect(`changed::${key}`, () => this.emit('changed', sourceId))),
         ]);
@@ -184,10 +187,15 @@ export class Hub extends Emitter {
         const sourceState = this.state[sourceId];
         sourceState.enabled = this._settings.get_boolean(`enable-${sourceId}`);
         if (sourceState.enabled) {
-            this._schedule(sourceId);
+            const source = this.sources[sourceId];
+            if (source.watch)
+                source.watch(() => this.refresh(sourceId, {force: true}));
+            else
+                this._schedule(sourceId);
             this.refresh(sourceId, {force: true});
         } else {
             this._timers[sourceId] = this._scope.clear(this._timers[sourceId]);
+            this.sources[sourceId].unwatch?.();
             // Drop any in-flight results.
             this._generation[sourceId]++;
             this._inflight[sourceId] = false;

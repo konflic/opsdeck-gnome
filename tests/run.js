@@ -9,6 +9,7 @@ import System from 'system';
 
 import {formatAgo, formatDuration, matchesQuery, usageLevel} from '../extension/lib/format.js';
 import {isLoopback, parseUsers, splitHostPort} from '../extension/lib/sockets.js';
+import {ClipHistory, decodeText, MAX_BYTES, MAX_PINS, preview, textFormat} from '../extension/lib/clipboard.js';
 import {Emitter} from '../extension/lib/emitter.js';
 import {escalate, isGone, isSessionCritical, signalBlocker} from '../extension/lib/process.js';
 import {self} from '../extension/lib/subprocess.js';
@@ -46,8 +47,63 @@ function eq(actual, expected, what = '') {
 }
 
 // ── lib ───────────────────────────────────────────────────────────────────
-test('the deck provides exactly the four local modules', () => {
-    eq(SOURCE_IDS, ['system', 'ports', 'ssh', 'docker']);
+test('the deck provides the five local modules', () => {
+    eq(SOURCE_IDS, ['system', 'ports', 'ssh', 'docker', 'clipboard']);
+});
+
+test('clipboard accepts UTF-8 and checks all offered types for sensitive hints', () => {
+    eq(textFormat(['text/plain', 'text/plain;charset=utf-8']), 'text/plain;charset=utf-8');
+    eq(textFormat(['UTF8_STRING']), 'UTF8_STRING');
+    for (const marker of ['x-kde-passwordManagerHint', 'text/uri-list', 'x-special/gnome-copied-files',
+        'application/x-keepassxc', 'application/x-sensitive'])
+        eq(textFormat(['text/plain', marker]), null);
+    eq(textFormat(['image/png', 'text/html']), null);
+    eq(textFormat([]), null);
+});
+
+test('clipboard preserves exact text and ignores invalid or oversized transfers', () => {
+    const text = '  Привет 🙂\nline two  ';
+    eq(decodeText(new TextEncoder().encode(text)), text);
+    eq(decodeText(new Uint8Array([0xff, 0x41])), null);
+    eq(decodeText(new Uint8Array([65, 0, 66])), null);
+    eq(decodeText(new Uint8Array([10, 32, 9])), null);
+    eq(decodeText(new Uint8Array(MAX_BYTES).fill(65)).length, MAX_BYTES);
+    eq(decodeText(new Uint8Array(MAX_BYTES + 1).fill(65)), null);
+});
+
+test('clipboard deduplicates, preserves pins and evicts old recent entries', () => {
+    const h = new ClipHistory(2);
+    h.add('alpha');
+    const id = h.items[0].id;
+    h.togglePin(id);
+    for (const value of ['beta', 'gamma', 'alpha', 'delta'])
+        h.add(value);
+    eq(h.items.map(i => i.text), ['delta', 'alpha', 'gamma']);
+    eq(h.items[1].id, id);
+    eq(h.items[1].pinned, true);
+    h.trim(1);
+    eq(h.items.map(i => i.text), ['delta', 'alpha']);
+    h.togglePin(id);
+    eq(h.items.map(i => i.text), ['alpha']);
+    h.remove(id);
+    eq(h.items, []);
+});
+
+test('clipboard pins stay bounded and clear removes pins too', () => {
+    const h = new ClipHistory(1);
+    for (let i = 0; i <= MAX_PINS; i++) {
+        h.add(String(i));
+        eq(h.togglePin(h.items[0].id), i < MAX_PINS);
+    }
+    eq(h.items.length, MAX_PINS + 1);
+    h.clear();
+    eq(h.items, []);
+});
+
+test('clipboard previews are single line, bounded and searchable', () => {
+    eq(preview(' \nOne\t two\u202e '), 'One two');
+    eq(preview('abc'.repeat(100)).length, 181);
+    eq(matchesQuery('TWO', 'One\ntwo'), true);
 });
 
 test('splitHostPort handles v4, v6, wildcard and zones', () => {

@@ -15,6 +15,8 @@ const MODULES = [
         subtitle: 'Incoming logins (who) and outgoing ssh clients (ss).'},
     {id: 'docker', title: 'Docker', icon: 'docker',
         subtitle: 'Containers via the docker CLI: start, stop, restart, shell.'},
+    {id: 'clipboard', title: 'Clipboard', icon: 'clipboard',
+        subtitle: 'Keep new plain text copies in memory until disabled or the session ends. Unmarked passwords may be saved. Pause before copying secrets.'},
 ];
 
 export default class OpsDeckPreferences extends ExtensionPreferences {
@@ -66,7 +68,11 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
             enable.add_prefix(new Gtk.Image({icon_name: `${m.icon}-symbolic`}));
             group.add(enable);
 
-            const extra = [this._spin(settings, `refresh-interval-${m.id}`, 'Refresh every', 'Seconds')];
+            const extra = m.id === 'clipboard' ? [
+                this._spin(settings, 'clipboard-limit', 'Recent items', 'Up to 20 pinned items are kept separately.'),
+                this._switch(settings, 'clipboard-paused', 'Pause capture', 'Existing items stay available.'),
+                this._switch(settings, 'clipboard-shortcut-enabled', 'Open with Ctrl+F9', 'Jump straight to clipboard search.'),
+            ] : [this._spin(settings, `refresh-interval-${m.id}`, 'Refresh every', 'Seconds')];
             if (m.id === 'system') {
                 extra.push(this._comboRow(settings, 'system-panel-metric', 'Top bar shows',
                     ['cpu', 'memory', 'temp'], ['CPU usage', 'Memory usage', 'CPU temperature']));

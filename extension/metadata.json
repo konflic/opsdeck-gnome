@@ -1,12 +1,12 @@
 {
   "uuid": "opsdeck@nasif-naseef.github.io",
   "name": "OpsDeck",
-  "description": "Your dev machine at a glance: system metrics, listening ports, SSH sessions and tunnels, and Docker containers in one top-bar menu, with kill, end, start/stop/restart, logs and shell actions.\n\nCopy buttons write to the clipboard (only when clicked).",
+  "description": "Your dev machine at a glance: system metrics, listening ports, SSH sessions and tunnels, and Docker containers in one top-bar menu, with kill, end, start/stop/restart, logs and shell actions.\n\nOptional Clipboard module keeps copied plain text in memory for search, pinning and reuse. Pause before copying sensitive text. Copy buttons write to the clipboard when clicked.",
   "shell-version": [
     "46",
     "50"
   ],
   "url": "https://github.com/konflic/opsdeck-gnome",
   "settings-schema": "org.gnome.shell.extensions.opsdeck",
-  "version-name": "1.1.0"
+  "version-name": "1.2.0"
 }

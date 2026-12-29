@@ -28,6 +28,13 @@ const wave = (n, base, amp, period, noise = 0) => Array.from({length: n}, (_, i)
     Math.max(0, base + amp * Math.sin(i / period) + noise * Math.sin(i * 2.7) * Math.cos(i * 0.9)));
 
 const FAKE = {
+    clipboard: () => ({paused: false, items: [
+        {id: 1, pinned: true, text: 'docker compose up -d', time: Date.now() - 1800000},
+        {id: 2, pinned: false, text: 'http://localhost:5173', time: Date.now() - 12000},
+        {id: 3, pinned: false, text: 'Fix notification badge styling', time: Date.now() - 60000},
+        {id: 4, pinned: false, text: 'git log --oneline -10', time: Date.now() - 180000},
+        {id: 5, pinned: false, text: "SELECT count(*) FROM orders WHERE status = 'paid';", time: Date.now() - 300000},
+    ]}),
     system: () => ({
         hostname: 'devbox',
         kernel: '6.12.8-generic',
@@ -131,7 +138,8 @@ export default class ScreenshotDriver extends Extension {
         await sleep(3000);
         const indicator = Main.panel.statusArea[TARGET];
         const hub = indicator._hub;
-        for (const id of ['system', 'ports', 'ssh', 'docker']) {
+        indicator._settings.set_boolean('enable-clipboard', true);
+        for (const id of ['system', 'ports', 'ssh', 'docker', 'clipboard']) {
             hub.sources[id].fetch = async () => FAKE[id]();
             if (FAKE[`${id}Details`])
                 hub.sources[id].fetchDetails = async () => FAKE[`${id}Details`]();
@@ -141,7 +149,7 @@ export default class ScreenshotDriver extends Extension {
 
         indicator.menu.open();
         await sleep(1500);
-        for (const tab of ['system', 'ports', 'ssh', 'docker']) {
+        for (const tab of ['system', 'ports', 'ssh', 'docker', 'clipboard']) {
             indicator._deck.select(tab);
             await sleep(1800);
             await screenshot(tab);

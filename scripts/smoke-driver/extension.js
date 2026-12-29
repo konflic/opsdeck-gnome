@@ -52,7 +52,7 @@ export default class SmokeDriver extends Extension {
         started = true;
         this._run().then(
             () => console.log('SMOKE DONE'),
-            e => console.log(`SMOKE FAIL ${e?.stack ?? e}`));
+            e => console.log(`SMOKE FAIL ${e.message} ${e?.stack ?? e}`));
     }
 
     async _run() {
@@ -66,6 +66,7 @@ export default class SmokeDriver extends Extension {
         indicator().menu.open();
         await sleep(2500);
         const hub = indicator()._hub;
+        await this._testClipboard(indicator());
 
         // Use a made-up outgoing session holding three tunnels. Its
         // PID is pid_max, which the kernel never assigns, so clicking End
@@ -124,6 +125,82 @@ export default class SmokeDriver extends Extension {
         console.log('SMOKE enable/disable cycles ok');
         await Main.extensionManager.disableExtension(TARGET);
         await sleep(1500); // let any stray timers fire into a disabled extension
+    }
+
+    async _testClipboard(indicator) {
+        const {clipboard: state} = indicator._hub.state;
+        const settings = indicator._settings;
+        const clipboard = St.Clipboard.get_default();
+        const type = St.ClipboardType.CLIPBOARD;
+        const copy = async text => {
+            clipboard.set_text(type, text);
+            await sleep(220);
+        };
+        const view = indicator._deck._views.clipboard;
+        const check = (ok, message) => {
+            if (!ok)
+                throw new Error(message);
+        };
+        const click = async name => {
+            const stack = [view.actor];
+            while (stack.length) {
+                const child = stack.shift();
+                if (child instanceof St.Button && child.accessible_name === name) {
+                    child.emit('clicked', 1);
+                    await sleep(160);
+                    return;
+                }
+                stack.push(...child.get_children());
+            }
+            throw new Error(`Missing button ${name}`);
+        };
+        check(!state.enabled, 'History must start disabled');
+        await copy('before opt-in');
+        settings.set_boolean('clipboard-shortcut-enabled', true);
+        settings.set_boolean('enable-clipboard', true);
+        await sleep(200);
+        indicator.openClipboard();
+        check(!state.data.items.length, 'Imported previous clipboard');
+        await copy('a'.repeat(65537));
+        check(!state.data.items.length, 'Oversized clipboard stored');
+        await copy('text one');
+        check(state.data.items[0]?.text === 'text one', 'Did not capture clipboard');
+        await click('Pin item');
+        check(state.data.items[0]?.pinned, 'Pin failed');
+        await copy('second line');
+        await click('Pause capture');
+        await copy('private text');
+        check(state.data.paused && state.data.items.length === 2, 'Paused copy captured');
+        await click('Resume capture');
+        check(!state.data.paused && state.data.items.length === 2, 'Imported paused text');
+        view._entry.set_text('ONE');
+        await click('Copy text');
+        await sleep(240);
+        const restored = await new Promise(resolve => clipboard.get_text(type, (_, text) => resolve(text)));
+        check(restored === 'text one' && state.data.items.length === 2, 'Search or restore failed');
+        indicator.openClipboard();
+        await sleep(300);
+        check(!view.query, 'Search retained after close');
+        await click('Unpin item');
+        await click('Remove from history');
+        check(state.data.items.length === 1, 'Remove failed');
+        await click('Clear all items including pins');
+        check(state.data.items.length === 1, 'Clear skipped confirmation');
+        await click('Clear all items including pins');
+        check(!state.data.items.length, 'Clear failed');
+        await copy('exact  \n  text  ');
+        check(state.data.items[0]?.text === 'exact  \n  text  ', 'Whitespace changed');
+        clipboard.set_text(type, 'pending');
+        indicator._hub.sources.clipboard.clear();
+        await sleep(250);
+        check(!state.data.items.length, 'Late transfer repopulated cleared history');
+        await copy('temporary');
+        settings.set_boolean('enable-clipboard', false);
+        await copy('ignored');
+        settings.set_boolean('enable-clipboard', true);
+        await sleep(200);
+        check(!state.data.items.length, 'History survived module disable');
+        console.log('SMOKE clipboard capture, pause, search, restore, pins, remove, clear and disable ok');
     }
 
     /** Two-click confirm on a real button; the deferred re-render must not throw. */

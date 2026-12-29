@@ -5,7 +5,11 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
+import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
+
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
@@ -14,6 +18,7 @@ import {SOURCE_IDS} from '../lib/hub.js';
 import {Deck} from './deck.js';
 import {hbox} from './widgets.js';
 
+const SHORTCUT = 'opsdeck-open-clipboard';
 const COUNTER_SETTINGS = ['show-panel-counters', 'hide-zero-counters',
     ...SOURCE_IDS.map(id => `show-${id}-counter`)];
 
@@ -83,7 +88,30 @@ class OpsDeckIndicator extends PanelMenu.Button {
         this._hubId = hub.connect('changed', id => this._updateCounter(id));
         this._settingsIds = COUNTER_SETTINGS.map(k =>
             settings.connect(`changed::${k}`, () => this._updateAll()));
+        for (const key of ['enable-clipboard', 'clipboard-shortcut-enabled'])
+            this._settingsIds.push(settings.connect(`changed::${key}`, () => this._syncShortcut()));
+        this._syncShortcut();
         this._updateAll();
+    }
+
+    _syncShortcut() {
+        const enabled = this._settings.get_boolean('enable-clipboard') &&
+            this._settings.get_boolean('clipboard-shortcut-enabled');
+        if (enabled && !this._bound) {
+            Main.wm.addKeybinding(SHORTCUT, this._settings, Meta.KeyBindingFlags.NONE,
+                Shell.ActionMode.NORMAL, () => this.openClipboard());
+            this._bound = true;
+        } else if (!enabled && this._bound) {
+            Main.wm.removeKeybinding(SHORTCUT);
+            this._bound = false;
+        }
+    }
+
+    openClipboard() {
+        if (!this._hub.state.clipboard.enabled)
+            return;
+        this.menu.open();
+        this._deck.openClipboard();
     }
 
     _updateAll() {
@@ -110,6 +138,8 @@ class OpsDeckIndicator extends PanelMenu.Button {
     }
 
     destroy() {
+        if (this._bound)
+            Main.wm.removeKeybinding(SHORTCUT);
         this._hub.disconnect(this._hubId);
         for (const sid of this._settingsIds)
             this._settings.disconnect(sid);

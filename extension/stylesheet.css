@@ -421,3 +421,21 @@
 .opsdeck-banner-text {
   font-size: 0.85em;
 }
+
+/* Clipboard */
+.opsdeck-clip-row {
+  spacing: 2px;
+  padding: 4px 6px;
+}
+
+.opsdeck-clip-text {
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+.opsdeck-clip-text:hover,
+.opsdeck-clip-text:focus {
+  background-color: rgba(127, 127, 127, 0.18);
+}
+
+.opsdeck-pinned { color: #e5a50a; }

@@ -12,6 +12,7 @@ import {SOURCE_IDS} from '../lib/hub.js';
 import {CancelledError} from '../lib/scope.js';
 import {ConfirmTracker} from './confirm.js';
 import {button, hbox, label, vbox} from './widgets.js';
+import {ClipboardView} from './views/clipboard.js';
 import {DockerView} from './views/docker.js';
 import {PortsView} from './views/ports.js';
 import {SshView} from './views/ssh.js';
@@ -22,6 +23,7 @@ const MODULES = {
     ports: {title: 'Ports', heading: 'Listening Ports', View: PortsView},
     ssh: {title: 'SSH', heading: 'SSH Sessions', View: SshView},
     docker: {title: 'Docker', heading: 'Docker Containers', View: DockerView},
+    clipboard: {title: 'Clipboard', heading: 'Clipboard', View: ClipboardView},
 };
 
 export class Deck {
@@ -73,12 +75,13 @@ export class Deck {
         titles.add_child(this._title);
         titles.add_child(this._subtitle);
         header.add_child(titles);
-        header.add_child(button({
+        this._refresh = button({
             iconName: 'view-refresh-symbolic',
             styleClass: 'opsdeck-button opsdeck-button-icon-only',
             accessibleName: 'Refresh now',
             onClick: () => this._hub.refresh(this._active, {force: true}),
-        }));
+        });
+        header.add_child(this._refresh);
         header.add_child(button({
             iconName: 'emblem-system-symbolic',
             styleClass: 'opsdeck-button opsdeck-button-icon-only',
@@ -157,6 +160,9 @@ export class Deck {
     }
 
     _show(id) {
+        if (this._active === 'clipboard' && id !== this._active)
+            this._views.clipboard.hideHistory();
+        this._refresh.visible = id !== 'clipboard';
         this._active = id;
         for (const sid of SOURCE_IDS) {
             this._views[sid].actor.visible = sid === id;
@@ -188,6 +194,13 @@ export class Deck {
         this._syncVisibility();
         this._tickId = this._scope.clear(this._tickId);
         this._confirm.clear();
+        this._views.clipboard.hideHistory();
+    }
+
+    openClipboard() {
+        this.select('clipboard');
+        this._scroll.vadjustment.value = 0;
+        this._views.clipboard.focus();
     }
 
     _onChanged(id) {
@@ -222,6 +235,8 @@ export class Deck {
         const s = this._hub.state[this._active];
         if (!s.enabled)
             this._subtitle.text = 'Disabled';
+        else if (this._active === 'clipboard')
+            this._subtitle.text = s.data?.paused ? 'Capture paused' : 'In memory · Click to copy';
         else if (s.loading && !s.updatedAt)
             this._subtitle.text = 'Loading…';
         else if (!s.updatedAt)
