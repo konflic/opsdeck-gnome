@@ -1,6 +1,8 @@
 # OpsDeck
 
-A GNOME Shell 50 top-bar menu for your dev machine:
+A top-bar menu for your dev machine on GNOME Shell 46 and 50.
+
+This branch adds GNOME 46 compatibility to [OpsDeck 1.1.0 by Nasif Naseef](https://github.com/nasif-naseef/opsdeck).
 
 ![OpsDeck: System, Ports and Docker tabs](docs/screenshots/overview.png)
 

@@ -8,12 +8,17 @@ import St from 'gi://St';
 
 import {usageLevel} from '../lib/format.js';
 
+// GNOME 46 uses the vertical boolean. Newer shells use orientation.
+const VERTICAL = 'orientation' in St.BoxLayout.prototype
+    ? {orientation: Clutter.Orientation.VERTICAL}
+    : {vertical: true};
+
 export function vbox(props = {}) {
-    return new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, ...props});
+    return new St.BoxLayout({...VERTICAL, ...props});
 }
 
 export function hbox(props = {}) {
-    return new St.BoxLayout({orientation: Clutter.Orientation.HORIZONTAL, ...props});
+    return new St.BoxLayout(props);
 }
 
 export function label(text, styleClass = '', props = {}) {
