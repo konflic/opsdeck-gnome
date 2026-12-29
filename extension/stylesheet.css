@@ -40,10 +40,14 @@
   background-color: transparent;
 }
 
-.opsdeck-deck {
-  width: 580px;
-  height: 520px;
+.opsdeck-grip {
+  padding: 5px;
+  icon-size: 15px;
+  color: rgba(144, 144, 144, 0.8);
 }
+
+.opsdeck-grip:hover, .opsdeck-grip:focus { color: -st-accent-color; }
+.opsdeck-grip-top .opsdeck-nav { padding-top: 24px; }
 
 /* nav rail */
 .opsdeck-nav {
@@ -66,8 +70,8 @@
 }
 
 .opsdeck-nav-button:checked {
-  background-color: -st-accent-color;
-  color: -st-accent-fg-color;
+  background-color: #2464ac;
+  color: white;
 }
 
 .opsdeck-nav-content {
@@ -116,7 +120,6 @@
 
 .opsdeck-subtitle {
   font-size: 0.85em;
-  color: rgba(127, 127, 127, 1);
 }
 
 .opsdeck-scroll {
@@ -177,8 +180,8 @@
 }
 
 .opsdeck-button-suggested {
-  background-color: -st-accent-color;
-  color: -st-accent-fg-color;
+  background-color: #2464ac;
+  color: white;
 }
 
 .opsdeck-button-danger:hover,
@@ -201,12 +204,45 @@
   background-color: rgba(127, 127, 127, 0.08);
 }
 
-.opsdeck-row-stacked {
-  spacing: 6px;
+.opsdeck-expandable {
+  spacing: 0;
+  padding: 0;
 }
 
-.opsdeck-row-stacked > StBoxLayout {
-  spacing: 10px;
+.opsdeck-expandable:checked {
+  background-color: rgba(127, 127, 127, 0.15);
+}
+
+.opsdeck-summary {
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+
+.opsdeck-summary:hover,
+.opsdeck-summary:focus {
+  background-color: rgba(127, 127, 127, 0.16);
+}
+
+.opsdeck-summary-line {
+  spacing: 8px;
+}
+
+.opsdeck-disclosure {
+  icon-size: 15px;
+}
+
+.opsdeck-details {
+  padding: 8px 10px 10px;
+  border-top: 1px solid rgba(127, 127, 127, 0.18);
+  spacing: 4px;
+}
+
+.opsdeck-detail-key {
+  width: 84px;
+}
+
+.opsdeck-detail-value {
+  font-size: 0.9em;
 }
 
 .opsdeck-row-info {
@@ -222,34 +258,30 @@
 }
 
 .opsdeck-dim {
-  color: rgba(127, 127, 127, 1);
   font-weight: 600;
 }
 
 .opsdeck-row-actions {
-  spacing: 2px;
+  spacing: 6px;
+  padding-top: 5px;
 }
 
-.opsdeck-row-actions-below {
-  spacing: 6px;
-  padding-left: 22px;
+.opsdeck-row-actions .opsdeck-button {
+  padding: 5px 8px;
 }
 
 .opsdeck-meta {
   font-size: 0.85em;
-  color: rgba(127, 127, 127, 1);
 }
 
 .opsdeck-note {
   font-size: 0.85em;
-  color: rgba(127, 127, 127, 1);
   padding: 0 4px;
 }
 
 .opsdeck-heading {
   font-size: 0.8em;
   font-weight: 800;
-  color: rgba(127, 127, 127, 1);
   padding: 6px 4px 0;
 }
 
@@ -386,7 +418,6 @@
 
 .opsdeck-empty-icon {
   icon-size: 32px;
-  color: rgba(127, 127, 127, 1);
   padding-bottom: 4px;
 }
 
@@ -396,7 +427,6 @@
 
 .opsdeck-empty-hint {
   font-size: 0.85em;
-  color: rgba(127, 127, 127, 1);
   text-align: center;
 }
 
@@ -439,3 +469,26 @@
 }
 
 .opsdeck-pinned { color: #e5a50a; }
+
+.opsdeck-columns { spacing: 8px; padding: 0 33px 0 10px; }
+.opsdeck-column { padding: 5px 0; font-size: 0.85em; }
+.opsdeck-column:checked { background-color: rgba(53, 132, 228, 0.32); }
+.opsdeck-col-pid { width: 52px; }
+.opsdeck-col-user { width: 55px; }
+.opsdeck-col-cpu { width: 54px; font-size: 0.9em; font-weight: 600; }
+.opsdeck-col-rss { width: 61px; }
+
+/* Status area per-button padding, in logical pixels. */
+#panel .opsdeck-padding-0 .panel-button { -natural-hpadding: 0px; -minimum-hpadding: 0px; }
+#panel .opsdeck-padding-1 .panel-button { -natural-hpadding: 1px; -minimum-hpadding: 1px; }
+#panel .opsdeck-padding-2 .panel-button { -natural-hpadding: 2px; -minimum-hpadding: 2px; }
+#panel .opsdeck-padding-3 .panel-button { -natural-hpadding: 3px; -minimum-hpadding: 3px; }
+#panel .opsdeck-padding-4 .panel-button { -natural-hpadding: 4px; -minimum-hpadding: 4px; }
+#panel .opsdeck-padding-5 .panel-button { -natural-hpadding: 5px; -minimum-hpadding: 5px; }
+#panel .opsdeck-padding-6 .panel-button { -natural-hpadding: 6px; }
+#panel .opsdeck-padding-7 .panel-button { -natural-hpadding: 7px; }
+#panel .opsdeck-padding-8 .panel-button { -natural-hpadding: 8px; }
+#panel .opsdeck-padding-9 .panel-button { -natural-hpadding: 9px; }
+#panel .opsdeck-padding-10 .panel-button { -natural-hpadding: 10px; }
+#panel .opsdeck-padding-11 .panel-button { -natural-hpadding: 11px; }
+#panel .opsdeck-padding-12 .panel-button { -natural-hpadding: 12px; }

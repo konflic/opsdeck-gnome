@@ -13,6 +13,7 @@ import {CancelledError} from '../lib/scope.js';
 import {ConfirmTracker} from './confirm.js';
 import {button, hbox, label, vbox} from './widgets.js';
 import {ClipboardView} from './views/clipboard.js';
+import {CpuView} from './views/cpu.js';
 import {DockerView} from './views/docker.js';
 import {PortsView} from './views/ports.js';
 import {SshView} from './views/ssh.js';
@@ -20,6 +21,7 @@ import {SystemView} from './views/system.js';
 
 const MODULES = {
     system: {title: 'System', heading: 'This Machine', View: SystemView},
+    cpu: {title: 'CPU', heading: 'CPU · Processes', View: CpuView},
     ports: {title: 'Ports', heading: 'Listening Ports', View: PortsView},
     ssh: {title: 'SSH', heading: 'SSH Sessions', View: SshView},
     docker: {title: 'Docker', heading: 'Docker Containers', View: DockerView},
@@ -54,6 +56,7 @@ export class Deck {
             hub,
             settings,
             confirm: this._confirm,
+            scrollTop: () => { this._scroll.vadjustment.value = 0; },
             isBusy: key => this._busy.has(key),
             runAction: (id, key, fn, opts) => this._runAction(id, key, fn, opts),
             openPreferences,
@@ -194,6 +197,8 @@ export class Deck {
         this._syncVisibility();
         this._tickId = this._scope.clear(this._tickId);
         this._confirm.clear();
+        for (const view of Object.values(this._views))
+            view.collapseAll();
         this._views.clipboard.hideHistory();
     }
 

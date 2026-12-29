@@ -31,8 +31,6 @@ export class DockerView extends SourceView {
     }
 
     _row(c) {
-        const row = vbox({style_class: 'opsdeck-row opsdeck-row-stacked', x_expand: true});
-
         const top = hbox({x_expand: true});
         top.add_child(label('●', `opsdeck-dot opsdeck-state-${c.state}`));
         const info = vbox({x_expand: true, style_class: 'opsdeck-row-info'});
@@ -46,9 +44,20 @@ export class DockerView extends SourceView {
         if (stats)
             side.add_child(label(`CPU ${stats.cpu} · ${stats.mem}`, 'opsdeck-meta opsdeck-stats'));
         top.add_child(side);
-        row.add_child(top);
+        return this.expandable(c.id, c.name, top, (details, actions) => {
+            this.detail(details, 'ID', c.id);
+            this.detail(details, 'Image', c.image);
+            this.detail(details, 'Project', c.project);
+            this.detail(details, 'Created', c.created);
+            this.detail(details, 'Networks', c.networks);
+            this.detail(details, 'Published', c.ports.join(', ') || 'No published ports');
+            if (stats)
+                this.detail(details, 'Resources', `CPU ${stats.cpu} · RAM ${stats.mem} (${stats.memPct}%)`);
+            this._actions(actions, c);
+        });
+    }
 
-        const actions = hbox({style_class: 'opsdeck-row-actions opsdeck-row-actions-below'});
+    _actions(actions, c) {
         const docker = this.ctx.hub.sources.docker;
         const verb = (v, text, destructive) => this.actionButton({
             key: `docker:${v}:${c.id}`, text, busyText: `${text}…`,
@@ -68,8 +77,6 @@ export class DockerView extends SourceView {
             actions.add_child(verb('start', 'Start', false));
         }
         actions.add_child(opener('logs', 'Logs', `Follow logs of ${c.name}`, () => docker.openLogs(c)));
-        actions.add_child(copyButton(() => c.id, `Copy ID of ${c.name}`));
-        row.add_child(actions);
-        return row;
+        actions.add_child(copyButton(() => c.id, `Copy ID of ${c.name}`, 'Copy ID'));
     }
 }

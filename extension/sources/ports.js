@@ -2,7 +2,7 @@
 //
 // Listening TCP/UDP sockets via `ss -Htulnp`.
 
-import {isLoopback, parseUsers, splitHostPort} from '../lib/sockets.js';
+import {formatEndpoint, isLoopback, parseUsers, splitHostPort} from '../lib/sockets.js';
 import {CancelledError} from '../lib/scope.js';
 import {canSignal, signalLadder} from '../lib/process.js';
 import {SourceError} from '../lib/source.js';
@@ -58,12 +58,12 @@ export function visiblePorts(entries, settings) {
 }
 
 export function matchesPort(entry, query) {
-    return matchesQuery(query, entry.port, entry.proto, ...entry.processes.flatMap(p => [p.name, p.pid]));
+    return matchesQuery(query, entry.port, entry.proto, ...entry.hosts, ...entry.processes.flatMap(p => [p.name, p.pid]));
 }
 
 export function describePort(e) {
     const procs = e.processes.map(p => `${p.name} (${p.pid})`).join(', ') || 'unknown process';
-    return `${e.proto.toUpperCase()} ${e.hosts.join(', ')}:${e.port}  ${procs}`;
+    return `${e.proto.toUpperCase()} ${e.hosts.map(h => formatEndpoint(h, e.port)).join(', ')}  ${procs}`;
 }
 
 export class PortsSource {

@@ -17,8 +17,10 @@ import {Scope} from '../extension/lib/scope.js';
 import {Hub, SOURCE_IDS} from '../extension/lib/hub.js';
 import {cpuPercent, describeCmdline, formatBytes, formatRate, netRates, parseLoadavg, parseMeminfo, parseMounts, parseNetDev,
     parseNvidiaSmi, parseProcStat, parseTop, parseTopMem, parseUptime, pickCpuTemp} from '../extension/lib/procfs.js';
-import {matchesPort, parseListening, visiblePorts} from '../extension/sources/ports.js';
-import {parseEstablished, parseSshArgs, parseWho} from '../extension/sources/ssh.js';
+import {dragExtent, fitSize} from '../extension/lib/size.js';
+import {processRows, sortedProcesses} from '../extension/sources/cpu.js';
+import {describePort, matchesPort, parseListening, visiblePorts} from '../extension/sources/ports.js';
+import {matchesSession, parseEstablished, parseSshArgs, parseWho} from '../extension/sources/ssh.js';
 import {classifyDockerError, hostPortIndex, parseContainers, parseLabels, parsePublished, parseStats,
     publishedPorts} from '../extension/sources/docker.js';
 import {SystemSource} from '../extension/sources/system.js';
@@ -47,8 +49,48 @@ function eq(actual, expected, what = '') {
 }
 
 // ── lib ───────────────────────────────────────────────────────────────────
-test('the deck provides the five local modules', () => {
-    eq(SOURCE_IDS, ['system', 'ports', 'ssh', 'docker', 'clipboard']);
+test('the deck provides the six local modules', () => {
+    eq(SOURCE_IDS, ['system', 'cpu', 'ports', 'ssh', 'docker', 'clipboard']);
+});
+
+test('popup fits scaled monitors and clamps at both size limits', () => {
+    eq(fitSize([40, 100], {width: 1920, height: 1080}, 1), [530, 320]);
+    eq(fitSize([900, 650], {width: 1600, height: 1000}, 2), [752, 452]);
+    eq(fitSize([580, 520], {width: 500, height: 340}, 1), [452, 292]);
+});
+
+test('popup follows drag from a centered or edge-constrained anchor', () => {
+    eq(dragExtent(580, 50, 180), 630);
+    eq(dragExtent(580, 50, 800), 680);
+    eq(dragExtent(580, 50, 300), 640);
+});
+
+test('CPU keeps idle and multiword tasks, matches current samples and falls back to lifetime usage', () => {
+    const rows = processRows([
+        '1 0 0 root 1 Ss 4500 700 00:00:11 0.1 Mon Dec 21 09:00:00 2026 systemd',
+        '27 1 1000 alex 5 Rl 1234 40 00:00:02 7.5 Mon Dec 21 09:11:00 2026 Test Worker',
+    ].join('\n'), 'PID USER PR NI VIRT RES SHR S %CPU %MEM TIME+ COMMAND\n27 alex 20 0 2g 1234 12 R 132.4 0.1 0:02.03 Test Worker');
+    eq(rows.map(p => [p.command, p.cpu, p.average]), [['systemd', 0.1, true], ['Test Worker', 132.4, false]]);
+    eq([rows[1].threads, rows[1].parent, rows[1].rss, rows[1].state], [5, 1, 1234 * 1024, 'R']);
+    eq(sortedProcesses(rows, 'WORK', 'command-asc').map(p => p.pid), [27]);
+    eq(sortedProcesses(rows, 'root', 'user-asc').map(p => p.pid), [1]);
+});
+
+test('all CPU sort columns work in both directions across a full process list', () => {
+    const rows = Array.from({length: 110}, (_, i) => ({pid: i + 1, command: `task${1000 + i}`,
+        user: `user${1000 + i}`, cpu: i, rss: i * 5000}));
+    for (const field of ['pid', 'cpu', 'rss', 'user', 'command']) {
+        eq(sortedProcesses(rows, '', `${field}-desc`)[0].pid, 110);
+        eq(sortedProcesses(rows, '', `${field}-asc`)[0].pid, 1);
+    }
+    eq(sortedProcesses(rows, 'task1109', 'pid-asc')[0].pid, 110);
+    eq(rows[0].pid, 1);
+});
+
+test('port details preserve both IPv4 and IPv6 endpoints', () => {
+    const e = {proto: 'tcp', port: 80, hosts: ['127.0.0.1', '::1'], processes: []};
+    eq(describePort(e), 'TCP 127.0.0.1:80, [::1]:80  unknown process');
+    eq(matchesPort(e, '::1'), true);
 });
 
 test('clipboard accepts UTF-8 and checks all offered types for sensitive hints', () => {
@@ -198,6 +240,8 @@ test('parseWho accepts the traditional date format', () => {
 
 test('parseEstablished finds ssh clients only, with or without State column', () => {
     const s = parseEstablished(fixture('ss-established.txt'));
+    eq(s[0].local, {host: '10.0.6.82', port: 51544});
+    eq(matchesSession(s[1], '2222'), true);
     eq(s.map(x => [x.pid, x.host, x.port]),
         [[5150, '203.0.113.7', 22], [5151, '2001:db8::42', 2222], [5152, '198.51.100.9', 22]]);
 });

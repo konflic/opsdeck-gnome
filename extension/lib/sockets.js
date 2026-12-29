@@ -47,3 +47,7 @@ export function isLoopback(host) {
     return host === 'localhost' || host === '::1' || host.startsWith('127.') ||
         host.startsWith('::ffff:127.');
 }
+
+export function formatEndpoint(host, port) {
+    return host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`;
+}

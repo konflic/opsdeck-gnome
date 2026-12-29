@@ -4,6 +4,7 @@
 // and a list area that is rebuilt on every render, so typing in the search
 // box is never interrupted by background refreshes.
 
+import Pango from 'gi://Pango';
 import St from 'gi://St';
 
 import {banner, button, emptyState, hbox, label, vbox} from '../widgets.js';
@@ -24,6 +25,7 @@ const ERROR_ICONS = {
  * @property {(sourceId: string, key: string, fn: () => Promise<{ok: boolean, message: string}>,
  *             opts?: {refresh?: boolean}) => void} runAction
  * @property {() => void} openPreferences
+ * @property {() => void} scrollTop
  * @property {() => void} closeMenu
  */
 
@@ -37,6 +39,7 @@ export class SourceView {
     constructor(ctx, id, {searchHint} = {}) {
         this.ctx = ctx;
         this.id = id;
+        this._expanded = new Set();
         this.actor = vbox({style_class: 'opsdeck-view', x_expand: true});
 
         this._toolbar = hbox({style_class: 'opsdeck-toolbar', x_expand: true, visible: false});
@@ -112,6 +115,56 @@ export class SourceView {
         throw new Error('not implemented');
     }
 
+    // Keep disclosure state across polls. Actions are siblings of the
+    // summary button, so opening a row can never trigger a row action.
+    expandable(key, title, summary, populate) {
+        const row = vbox({style_class: 'opsdeck-row opsdeck-expandable', x_expand: true});
+        const arrow = new St.Icon({style_class: 'opsdeck-disclosure'});
+        summary.add_style_class_name('opsdeck-summary-line');
+        summary.add_child(arrow);
+        const toggle = new St.Button({child: summary, style_class: 'opsdeck-summary',
+            x_expand: true, can_focus: true});
+        row.add_child(toggle);
+        let details;
+        const sync = () => {
+            const open = this._expanded.has(key);
+            arrow.icon_name = open ? 'pan-down-symbolic' : 'pan-end-symbolic';
+            toggle.accessible_name = `${open ? 'Collapse' : 'Expand'} ${title}`;
+            if (open) {
+                details = vbox({style_class: 'opsdeck-details', x_expand: true});
+                const actions = hbox({style_class: 'opsdeck-row-actions'});
+                populate(details, actions);
+                details.add_child(actions);
+                row.add_child(details);
+                row.add_style_pseudo_class('checked');
+            } else {
+                details?.destroy();
+                details = null;
+                row.remove_style_pseudo_class('checked');
+            }
+        };
+        toggle.connect('clicked', () => {
+            if (!this._expanded.delete(key))
+                this._expanded.add(key);
+            sync();
+        });
+        sync();
+        return row;
+    }
+
+    detail(box, caption, value) {
+        if (!value)
+            return;
+        const line = hbox({x_expand: true});
+        line.add_child(label(caption, 'opsdeck-meta opsdeck-detail-key'));
+        const text = label(value, 'opsdeck-detail-value', {x_expand: true});
+        text.clutter_text.line_wrap = true;
+        text.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
+        text.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+        line.add_child(text);
+        box.add_child(line);
+    }
+
     /**
      * A button that runs one of this source's actions, with a busy state and,
      * when `confirmText` is given, a two-click confirmation.
@@ -181,6 +234,10 @@ export class SourceView {
     /** Section heading inside a list. */
     heading(list, text) {
         list.add_child(new St.Label({text, style_class: 'opsdeck-heading'}));
+    }
+
+    collapseAll() {
+        this._expanded.clear();
     }
 
     destroy() {

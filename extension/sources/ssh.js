@@ -82,7 +82,7 @@ export function parseEstablished(raw) {
         if (!peer || !ssh || seen.has(ssh.pid))
             continue;
         seen.add(ssh.pid);
-        out.push({direction: 'out', pid: ssh.pid, host: peer.host, port: peer.port,
+        out.push({direction: 'out', pid: ssh.pid, local: splitHostPort(f[2]), host: peer.host, port: peer.port,
             target: peer.host, forwards: [], own: false});
     }
     return out;
@@ -203,7 +203,7 @@ function withLogin(dest, login) {
 export function matchesSession(s, query) {
     return s.direction === 'in'
         ? matchesQuery(query, s.user, s.from, s.tty)
-        : matchesQuery(query, s.target, s.host, s.pid,
+        : matchesQuery(query, s.target, s.host, s.port, s.pid, s.local?.host, s.local?.port,
             ...s.forwards.flatMap(f => [f.listen, f.to]));
 }
 

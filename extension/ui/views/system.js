@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 //
 // Local host metrics, laid out like Termix's Host Metrics widgets:
-// CPU, memory, GPU, network, disks, battery and top processes.
+// CPU, memory, GPU, network, disks, and battery.
 
 import {formatDuration, usageLevel} from '../../lib/format.js';
 import {formatBytes, formatRate} from '../../lib/procfs.js';
-import {card, coreStrip, hbox, label, sparkline, usageBar, vbox} from '../widgets.js';
+import {card, coreStrip, hbox, label, sparkline, usageBar} from '../widgets.js';
 import {SourceView} from './base.js';
 
 const pct = v => `${Math.round(v)}%`;
@@ -56,7 +56,7 @@ export class SystemView extends SourceView {
         list.add_child(net);
 
         if (!details) {
-            list.add_child(label('Reading disks, GPU, battery and processes…', 'opsdeck-note'));
+            list.add_child(label('Reading disks, GPU, and battery…', 'opsdeck-note'));
             return;
         }
 
@@ -84,13 +84,6 @@ export class SystemView extends SourceView {
                 'opsdeck-meta'));
             list.add_child(bat);
         }
-
-        // Processes
-        if (details.processes?.length) {
-            this.heading(list, 'Top processes · CPU');
-            for (const p of details.processes)
-                list.add_child(this._processRow(p));
-        }
     }
 
     _gpuCard(g) {
@@ -117,23 +110,5 @@ export class SystemView extends SourceView {
             g.power !== null && g.power !== undefined ? `${g.power.toFixed(1)} W` : null,
         ].filter(Boolean).join(' · '), 'opsdeck-meta'));
         return c;
-    }
-
-    _processRow(p) {
-        const row = hbox({style_class: 'opsdeck-row', x_expand: true});
-        const info = vbox({x_expand: true, style_class: 'opsdeck-row-info'});
-        info.add_child(label(p.label ?? p.command, 'opsdeck-row-title'));
-        info.add_child(label(`PID ${p.pid} · ${p.user} · ${formatBytes(p.rss)}`, 'opsdeck-meta'));
-        row.add_child(info);
-        // top reports % of one core, so 400% means four busy cores.
-        row.add_child(label(`${p.cpu.toFixed(0)}%`, `opsdeck-usage-pct opsdeck-proc-cpu`));
-        if (p.own) {
-            row.add_child(this.actionButton({
-                key: `system:kill:${p.pid}`, iconName: 'process-stop-symbolic', confirmText: 'Kill?',
-                variant: 'danger', accessibleName: `Kill ${p.label ?? p.command} (PID ${p.pid})`,
-                run: () => this.ctx.hub.sources.system.kill(p),
-            }));
-        }
-        return row;
     }
 }

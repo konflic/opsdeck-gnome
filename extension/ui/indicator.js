@@ -15,12 +15,14 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {SOURCE_IDS} from '../lib/hub.js';
+import {PopupResize} from './resize.js';
 import {Deck} from './deck.js';
 import {hbox} from './widgets.js';
 
 const SHORTCUT = 'opsdeck-open-clipboard';
+const COUNTERS = SOURCE_IDS.filter(id => id !== 'cpu');
 const COUNTER_SETTINGS = ['show-panel-counters', 'hide-zero-counters',
-    ...SOURCE_IDS.map(id => `show-${id}-counter`)];
+    ...COUNTERS.map(id => `show-${id}-counter`)];
 
 export const OpsDeckIndicator = GObject.registerClass(
 class OpsDeckIndicator extends PanelMenu.Button {
@@ -51,7 +53,7 @@ class OpsDeckIndicator extends PanelMenu.Button {
         this._fallbackIcon = new St.Icon({gicon: icon('opsdeck'), style_class: 'system-status-icon'});
         box.add_child(this._fallbackIcon);
         this._counters = {};
-        for (const id of SOURCE_IDS) {
+        for (const id of COUNTERS) {
             const counter = hbox({style_class: 'opsdeck-counter', y_align: Clutter.ActorAlign.CENTER});
             counter.add_child(new St.Icon({gicon: icon(id), style_class: 'opsdeck-counter-icon'}));
             const text = new St.Label({style_class: 'opsdeck-counter-label', y_align: Clutter.ActorAlign.CENTER});
@@ -71,16 +73,21 @@ class OpsDeckIndicator extends PanelMenu.Button {
             },
             closeMenu: () => this.menu.close(),
         });
-        const item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false,
-            style_class: 'opsdeck-menu-item'});
-        item.add_child(this._deck.actor);
+        const item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
+        // Only the wrapper is inert. Avoid the theme's disabled menu colours
+        // cascading to all the interactive controls inside it.
+        item.style_class = 'opsdeck-menu-item';
+        this._resize = new PopupResize(this, this._deck.actor, settings, icon('resize'));
+        item.add_child(this._resize.actor);
         this.menu.addMenuItem(item);
 
         this.menu.connect('open-state-changed', (_menu, open) => {
             if (open) {
+                this._resize.open();
                 hub.refreshAll();
                 this._deck.onMenuOpened();
             } else {
+                this._resize.close();
                 this._deck.onMenuClosed();
             }
         });
@@ -115,11 +122,13 @@ class OpsDeckIndicator extends PanelMenu.Button {
     }
 
     _updateAll() {
-        for (const id of SOURCE_IDS)
+        for (const id of COUNTERS)
             this._updateCounter(id);
     }
 
     _updateCounter(id) {
+        if (!this._counters[id])
+            return;
         const {actor, text} = this._counters[id];
         const d = this._hub.display(id);
         const show = this._settings.get_boolean('show-panel-counters') &&
@@ -134,7 +143,7 @@ class OpsDeckIndicator extends PanelMenu.Button {
                 actor.add_style_class_name(`opsdeck-level-${d.level}`);
         }
         // Never leave an empty button in the top bar.
-        this._fallbackIcon.visible = SOURCE_IDS.every(sid => !this._counters[sid].actor.visible);
+        this._fallbackIcon.visible = COUNTERS.every(sid => !this._counters[sid].actor.visible);
     }
 
     destroy() {
@@ -143,6 +152,8 @@ class OpsDeckIndicator extends PanelMenu.Button {
         this._hub.disconnect(this._hubId);
         for (const sid of this._settingsIds)
             this._settings.disconnect(sid);
+        this.menu.close();
+        this._resize.destroy();
         this._deck.destroy();
         super.destroy();
     }

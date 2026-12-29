@@ -16,6 +16,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Hub} from './lib/hub.js';
 import {Scope} from './lib/scope.js';
 import {ClipboardSource} from './sources/clipboard.js';
+import {CpuSource} from './sources/cpu.js';
 import {DockerSource} from './sources/docker.js';
 import {PortsSource} from './sources/ports.js';
 import {SshSource} from './sources/ssh.js';
@@ -28,6 +29,7 @@ export default class OpsDeckExtension extends Extension {
         this._scope = new Scope();
         this._sources = {
             system: new SystemSource(this._scope),
+            cpu: new CpuSource(this._scope),
             ports: new PortsSource(this._scope),
             ssh: new SshSource(this._scope),
             docker: new DockerSource(this._scope),
@@ -41,12 +43,33 @@ export default class OpsDeckExtension extends Extension {
             scope: this._scope,
         });
         Main.panel.addToStatusArea(this.uuid, this._indicator);
+        this._spacingSignals = ['custom-status-spacing', 'status-padding'].map(key =>
+            this._settings.connect(`changed::${key}`, () => this._syncSpacing()));
+        this._syncSpacing();
         this._hub.start();
+    }
+
+    // One scoped class also covers indicators added later. Removing it
+    // restores theme padding without overwriting another extension's styles.
+    _syncSpacing() {
+        this._clearSpacing();
+        if (!this._settings.get_boolean('custom-status-spacing'))
+            return;
+        this._spacingClass = `opsdeck-padding-${this._settings.get_int('status-padding')}`;
+        Main.panel._rightBox.add_style_class_name(this._spacingClass);
+    }
+
+    _clearSpacing() {
+        if (this._spacingClass)
+            Main.panel._rightBox.remove_style_class_name(this._spacingClass);
+        this._spacingClass = null;
     }
 
     disable() {
         // Cancel I/O and timers first so nothing calls back into torn-down UI.
         this._scope.dispose();
+        this._spacingSignals.forEach(id => this._settings.disconnect(id));
+        this._clearSpacing();
         this._indicator.destroy();
         this._hub.destroy();
         for (const source of Object.values(this._sources))

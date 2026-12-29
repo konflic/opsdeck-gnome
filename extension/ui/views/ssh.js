@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import {formatEndpoint} from '../../lib/sockets.js';
 import {matchesSession} from '../../sources/ssh.js';
 import {chip, copyButton, hbox, label, vbox} from '../widgets.js';
 import {SourceView} from './base.js';
@@ -51,7 +52,7 @@ export class SshView extends SourceView {
         if (out.length) {
             this.heading(list, `Outgoing · ${out.length}`);
             for (const s of out) {
-                const peer = s.host.includes(':') ? `[${s.host}]:${s.port}` : `${s.host}:${s.port}`;
+                const peer = formatEndpoint(s.host, s.port);
                 const fw = s.forwards.length ? ` · ${s.forwards.length} tunnel${s.forwards.length > 1 ? 's' : ''}` : '';
                 list.add_child(this._row(s, s.target, `${peer} · PID ${s.pid}${fw}`));
             }
@@ -59,7 +60,7 @@ export class SshView extends SourceView {
     }
 
     _tunnelRow(f, session) {
-        const row = hbox({style_class: 'opsdeck-row', x_expand: true});
+        const row = hbox({x_expand: true});
         const [kind, variant] = FORWARD_KIND[f.type];
         row.add_child(chip(kind, variant));
 
@@ -71,26 +72,49 @@ export class SshView extends SourceView {
         info.add_child(label(`${to} · via ${session.target}`, 'opsdeck-meta'));
         row.add_child(info);
 
-        const actions = hbox({style_class: 'opsdeck-row-actions'});
-        const localPort = f.type === 'L' ? f.listen.match(/(\d+)$/)?.[1] : null;
-        if (localPort)
-            actions.add_child(this.openUrlButton(`http://localhost:${localPort}`, `Open localhost:${localPort} in browser`));
-        actions.add_child(copyButton(() => describeForward(f, session.target), 'Copy tunnel details'));
-        row.add_child(actions);
-        // A tunnel lives as long as its ssh client, so "End" ends that session.
-        row.add_child(this._endButton(session, `${session.target} (closes its tunnels)`));
-        return row;
+        const key = `${session.pid}/${f.type}/${f.listen}/${f.to}`;
+        return this.expandable(key, title, row, (details, actions) => {
+            this.detail(details, 'Listen', f.type === 'R' ? title : listenAddress(f.listen));
+            this.detail(details, 'Target', f.to ?? 'SOCKS proxy');
+            this.detail(details, 'Via', `${session.target} · PID ${session.pid}`);
+            if (session.own)
+                this.detail(details, 'End', 'Closes this SSH session and all its tunnels.');
+            actions.add_child(copyButton(() => describeForward(f, session.target), 'Copy tunnel details', 'Copy details'));
+            actions.add_child(copyButton(() => f.listen, 'Copy listen address', 'Copy listen'));
+            const localPort = f.type === 'L' ? f.listen.match(/(\d+)$/)?.[1] : null;
+            if (localPort)
+                actions.add_child(this.openUrlButton(`http://localhost:${localPort}`, `Open localhost:${localPort} in browser`));
+            actions.add_child(this._endButton(session, `${session.target} (closes its tunnels)`));
+        });
     }
 
     _row(session, title, meta) {
-        const row = hbox({style_class: 'opsdeck-row', x_expand: true});
+        const row = hbox({x_expand: true});
         row.add_child(chip(session.direction === 'in' ? 'IN' : 'OUT', session.direction === 'in' ? 'in' : 'out'));
         const info = vbox({x_expand: true, style_class: 'opsdeck-row-info'});
         info.add_child(label(title, 'opsdeck-row-title'));
         info.add_child(label(meta, 'opsdeck-meta'));
         row.add_child(info);
-        row.add_child(this._endButton(session, title));
-        return row;
+        const incoming = session.direction === 'in';
+        const key = incoming ? `${title}/${session.tty}/${session.since}` : `${title}/${session.pid}`;
+        return this.expandable(key, title, row, (details, actions) => {
+            if (incoming) {
+                this.detail(details, 'Login', session.user);
+                this.detail(details, 'From', session.from);
+                this.detail(details, 'Terminal', `${session.tty} · since ${session.since}`);
+            } else {
+                this.detail(details, 'Target', session.target);
+                this.detail(details, 'Remote', formatEndpoint(session.host, session.port));
+                if (session.local)
+                    this.detail(details, 'Local', formatEndpoint(session.local.host, session.local.port));
+                this.detail(details, 'Client', `ssh · PID ${session.pid}`);
+                for (const f of session.forwards)
+                    this.detail(details, FORWARD_KIND[f.type][0], `${f.listen} → ${f.to ?? 'SOCKS proxy'}`);
+            }
+            actions.add_child(copyButton(() => session.from ?? session.host, 'Copy host', 'Copy host'));
+            actions.add_child(copyButton(() => title, 'Copy SSH target', 'Copy target'));
+            actions.add_child(this._endButton(session, title));
+        });
     }
 
     _endButton(session, title) {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //
-// The one place OpsDeck signals local processes (Ports, System and SSH).
+// The one place OpsDeck signals local processes (Ports, CPU and SSH).
 // Every signal is preceded by a fresh /proc check, so a stale list entry
 // can never hit a recycled PID, another user's process or the session.
 

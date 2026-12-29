@@ -59,14 +59,16 @@ const FAKE = {
         ],
         gpus: [{vendor: 'nvidia', name: 'NVIDIA GeForce RTX 4070', util: 18, memUsed: 2.1 * GiB, memTotal: 8 * GiB, temp: 52, power: 21.4}],
         battery: {capacity: 87, status: 'Discharging', watts: 14.2},
-        processes: [
-            {pid: 48211, user: 'alex', cpu: 96, rss: 1.2 * GiB, command: 'node', label: 'node vite', own: true},
-            {pid: 51877, user: 'alex', cpu: 71, rss: 840 * MiB, command: 'cargo', label: 'cargo', own: true},
-            {pid: 30442, user: 'alex', cpu: 34, rss: 2.3 * GiB, command: 'python3', label: 'python3 train.py', own: true},
-            {pid: 2210, user: 'alex', cpu: 12, rss: 610 * MiB, command: 'code', label: 'code', own: true},
-            {pid: 1874, user: 'postgres', cpu: 6, rss: 180 * MiB, command: 'postgres', label: 'postgres: shop shop', own: false},
-        ],
     }),
+
+    cpu: () => [
+        {pid: 48211, user: 'alex', cpu: 96, rss: 1.2 * GiB, command: 'node', own: true},
+        {pid: 51877, user: 'alex', cpu: 71, rss: 840 * MiB, command: 'cargo', own: true},
+        {pid: 30442, user: 'alex', cpu: 34, rss: 2.3 * GiB, command: 'python3', own: true},
+        {pid: 2210, user: 'alex', cpu: 12, rss: 610 * MiB, command: 'code', own: true},
+        {pid: 1874, user: 'postgres', cpu: 6, rss: 180 * MiB, command: 'postgres', own: false},
+    ].map(p => ({...p, key: String(p.pid), state: 'R', threads: 8, parent: 4021, uid: 1000,
+        seconds: 900, time: '00:02:46', started: 'Mon Dec 21 09:00:00 2026'})),
 
     ports: () => [
         {proto: 'tcp', port: 22, hosts: ['0.0.0.0', '::'], localOnly: false, processes: []},
@@ -139,7 +141,7 @@ export default class ScreenshotDriver extends Extension {
         const indicator = Main.panel.statusArea[TARGET];
         const hub = indicator._hub;
         indicator._settings.set_boolean('enable-clipboard', true);
-        for (const id of ['system', 'ports', 'ssh', 'docker', 'clipboard']) {
+        for (const id of ['system', 'cpu', 'ports', 'ssh', 'docker', 'clipboard']) {
             hub.sources[id].fetch = async () => FAKE[id]();
             if (FAKE[`${id}Details`])
                 hub.sources[id].fetchDetails = async () => FAKE[`${id}Details`]();
@@ -149,9 +151,15 @@ export default class ScreenshotDriver extends Extension {
 
         indicator.menu.open();
         await sleep(1500);
-        for (const tab of ['system', 'ports', 'ssh', 'docker', 'clipboard']) {
+        for (const tab of ['system', 'cpu', 'ports', 'ssh', 'docker', 'clipboard']) {
             indicator._deck.select(tab);
             await sleep(1800);
+            if (['cpu', 'ssh', 'docker', 'ports'].includes(tab)) {
+                const list = indicator._deck._views[tab]._list;
+                const rows = list.get_children().filter(a => a.has_style_class_name('opsdeck-expandable'));
+                rows[tab === 'ports' ? 1 : 0].get_first_child().emit('clicked', 1);
+                await sleep(350);
+            }
             await screenshot(tab);
             if (tab === 'system') {
                 const adj = indicator._deck._scroll.vadjustment;

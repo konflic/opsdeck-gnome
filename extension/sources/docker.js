@@ -52,6 +52,8 @@ export function parseContainers(raw) {
         out.push({
             id: String(o.ID ?? '').slice(0, 12),
             name: String(o.Names ?? '').split(',')[0].replace(/^\//, ''),
+            created: o.CreatedAt ?? '',
+            networks: o.Networks ?? '',
             image: o.Image ?? '',
             state,
             status: o.Status ?? state,

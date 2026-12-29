@@ -8,7 +8,9 @@ import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/ex
 
 const MODULES = [
     {id: 'system', title: 'System', icon: 'system',
-        subtitle: 'CPU, memory, disks, network, temperature, GPU, battery and top processes of this machine.'},
+        subtitle: 'CPU, memory, disks, network, temperature, GPU and battery of this machine.'},
+    {id: 'cpu', title: 'CPU', icon: 'cpu',
+        subtitle: 'Search and sort all visible processes. Samples run while the CPU tab is open.'},
     {id: 'ports', title: 'Listening Ports', icon: 'ports',
         subtitle: 'TCP and UDP sockets from ss, with process, kill and open-in-browser.'},
     {id: 'ssh', title: 'SSH Sessions', icon: 'ssh',
@@ -23,7 +25,9 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
         window._settings = settings; // keep alive for the window's lifetime
-        window.set_default_size(640, 760);
+        window.resizable = true;
+        for (const prop of ['default-width', 'default-height', 'maximized'])
+            settings.bind(`prefs-${prop}`, window, prop, Gio.SettingsBindFlags.DEFAULT);
 
         const iconTheme = Gtk.IconTheme.get_for_display(window.get_display());
         iconTheme.add_search_path(this.dir.get_child('icons').get_path());
@@ -42,12 +46,22 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
         page.add(panel);
         panel.add(this._switch(settings, 'show-panel-counters', 'Show counters'));
         for (const m of MODULES) {
+            if (m.id === 'cpu')
+                continue; // Process count is only sampled while the tab is visible.
             const row = this._switch(settings, `show-${m.id}-counter`, m.title);
             settings.bind('show-panel-counters', row, 'sensitive', Gio.SettingsBindFlags.GET);
             panel.add(row);
         }
         panel.add(this._switch(settings, 'hide-zero-counters', 'Hide zero counters',
             'Only show a counter when there is something running.'));
+
+        const spacing = new Adw.PreferencesGroup({title: 'Status Area'});
+        page.add(spacing);
+        spacing.add(this._switch(settings, 'custom-status-spacing', 'Custom horizontal spacing',
+            'Adjust all status buttons on the right side of the panel.'));
+        const padding = this._spin(settings, 'status-padding', 'Horizontal padding', 'Pixels on each side of a button');
+        settings.bind('custom-status-spacing', padding, 'sensitive', Gio.SettingsBindFlags.GET);
+        spacing.add(padding);
 
         const behaviour = new Adw.PreferencesGroup({title: 'Behaviour'});
         page.add(behaviour);

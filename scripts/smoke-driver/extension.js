@@ -4,6 +4,7 @@
 // shell: opens OpsDeck, visits every tab, screenshots, and cycles
 // disable/enable. Progress is logged with a "SMOKE" prefix.
 
+import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import Shell from 'gi://Shell';
@@ -61,10 +62,31 @@ export default class SmokeDriver extends Extension {
         if (!indicator())
             throw new Error('OpsDeck indicator not in panel');
         console.log('SMOKE indicator present');
+        const settings = indicator()._settings;
+        const padding = () => indicator().get_theme_node().get_length('-natural-hpadding');
+        const original = padding();
+        settings.set_int('status-padding', 3);
+        settings.set_boolean('custom-status-spacing', true);
+        await sleep(250);
+        const other = Main.panel.statusArea.quickSettings.get_theme_node().get_length('-natural-hpadding');
+        if (other !== 3)
+            throw new Error(`Other status button padding unchanged (${other})`);
+        if (padding() !== 3)
+            throw new Error(`Expected 3px status padding, got ${padding()} (original ${original})`);
+        settings.set_int('status-padding', 9);
+        await sleep(250);
+        if (padding() !== 9)
+            throw new Error('Status padding did not update');
+        settings.set_boolean('custom-status-spacing', false);
+        await sleep(250);
+        if (padding() !== original)
+            throw new Error('Status padding did not revert');
+        console.log('SMOKE status area padding 3px, 9px and theme default ok');
         await screenshot('panel');
 
         indicator().menu.open();
         await sleep(2500);
+        const savedSize = await this._testResize(indicator());
         const hub = indicator()._hub;
         await this._testClipboard(indicator());
 
@@ -80,24 +102,61 @@ export default class SmokeDriver extends Extension {
                 {type: 'D', listen: '1080', to: null},
             ]}]}};
 
-        for (const tab of ['system', 'ports', 'ssh', 'docker']) {
+        hub.sources.ssh.fetch = async () => fakeSsh.data;
+        hub.sources.ports.fetch = async () => [{proto: 'tcp', port: 3456, hosts: ['::1'], localOnly: true, processes: []}];
+        hub.sources.docker.fetch = async () => [{id: 'aaaaaaaaaaaa', name: 'demo', image: 'example',
+            state: 'running', status: 'Up', ports: [], published: [], running: true}];
+        hub.sources.docker.fetchDetails = async () => new Map();
+        hub.refreshAll({force: true});
+        for (const tab of ['system', 'cpu', 'ports', 'ssh', 'docker']) {
             if (tab === 'ssh') {
                 // re-apply right before the shot so a real poll can't replace it
                 Object.assign(hub.state.ssh, fakeSsh);
                 hub.emit('changed', 'ssh');
             }
             indicator()._deck.select(tab);
-            // docker stats sample for a few seconds before they appear
-            await sleep({docker: 9000, system: 7000}[tab] ?? 1500);
+            await sleep({cpu: 3000, system: 3500}[tab] ?? 1500);
+            const view = indicator()._deck._views[tab];
+            if (tab === 'system' && hub.state.cpu.data !== null)
+                throw new Error('CPU sampled while hidden');
+            if (tab === 'cpu') {
+                if (!hub.state.cpu.data?.some(p => p.pid === 1))
+                    throw new Error('Missing system processes');
+                const sort = view._list.get_first_child().get_child_at_index(1);
+                sort.emit('clicked', 1);
+                if (settings.get_string('cpu-sort') !== 'pid-asc')
+                    throw new Error('Could not change process sort');
+                if (view._next.reactive) {
+                    view._next.emit('clicked', 1);
+                    if (view._page !== 1)
+                        throw new Error('CPU paging failed');
+                }
+                view._entry.set_text('gnome-shell');
+                if (view._page !== 0 || !view._positions.size)
+                    throw new Error('CPU filter did not search across pages');
+            }
+            if (tab !== 'system') {
+                const rows = () => view._list.get_children().filter(a => a.has_style_class_name('opsdeck-expandable'));
+                const toggle = () => rows()[0].get_first_child().emit('clicked', 1);
+                toggle();
+                view.render();
+                if (rows()[0].get_n_children() !== 2)
+                    throw new Error(`${tab} expansion lost on refresh`);
+                toggle();
+                if (rows()[0].get_n_children() !== 1)
+                    throw new Error(`${tab} row did not collapse`);
+                if (tab === 'cpu')
+                    view._entry.set_text('');
+            }
             await screenshot(tab);
             if (tab === 'ssh')
                 await this._clickEndTwice(indicator, hub, fakeSsh);
-            if (tab === 'system') {
+            if (tab === 'cpu') {
                 // Scroll down; the next poll's re-render must keep the position.
                 const adj = indicator()._deck._scroll.vadjustment;
                 adj.value = adj.upper;
                 await sleep(4000);
-                await screenshot('system-lower');
+                await screenshot('cpu-lower');
                 if (adj.value < 50)
                     throw new Error(`scroll position lost on re-render (${adj.value})`);
                 adj.value = 0;
@@ -120,11 +179,47 @@ export default class SmokeDriver extends Extension {
                 throw new Error(`last tab lost on re-enable: ${indicator()._deck._active}`);
             indicator().menu.open();
             await sleep(800);
+            if (indicator()._resize.actor.width !== savedSize[0] || indicator()._resize.actor.height !== savedSize[1])
+                throw new Error('Popup size lost on re-enable');
             indicator().menu.close();
         }
         console.log('SMOKE enable/disable cycles ok');
         await Main.extensionManager.disableExtension(TARGET);
         await sleep(1500); // let any stray timers fire into a disabled extension
+    }
+
+    async _testResize(indicator) {
+        const {grip, actor} = indicator._resize;
+        const seat = global.backend?.get_default_seat?.() ?? Clutter.get_default_backend().get_default_seat();
+        const pointer = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+        const [gx, gy] = grip.get_transformed_position();
+        const x = gx + grip.width / 2;
+        const y = gy + grip.height / 2;
+        const before = [actor.width, actor.height];
+        const move = (a, b) => pointer.notify_absolute_motion(GLib.get_monotonic_time(), a, b);
+        const press = state => pointer.notify_button(GLib.get_monotonic_time(), 1, state);
+        console.log(`SMOKE grip at ${x},${y} in ${before}`);
+        move(x, y);
+        await sleep(150);
+        press(Clutter.ButtonState.PRESSED);
+        await sleep(150);
+        move(x - 120, y + 60);
+        await sleep(300);
+        press(Clutter.ButtonState.RELEASED);
+        await sleep(300);
+        const after = [actor.width, actor.height];
+        const stored = indicator._settings.get_value('popup-size').deepUnpack();
+        if (after[0] <= before[0] || after[1] <= before[1] ||
+            after.some((v, i) => v !== stored[i]) || indicator._resize._drag)
+            throw new Error(`Resize failed: ${before} to ${after}, stored ${stored}`);
+        indicator.menu.close();
+        await sleep(300);
+        indicator.menu.open();
+        await sleep(400);
+        if (actor.width !== after[0] || actor.height !== after[1])
+            throw new Error('Popup size lost on reopen');
+        console.log(`SMOKE drag resized to ${after} and persisted on reopen`);
+        return after;
     }
 
     async _testClipboard(indicator) {
@@ -176,7 +271,9 @@ export default class SmokeDriver extends Extension {
         view._entry.set_text('ONE');
         await click('Copy text');
         await sleep(240);
-        const restored = await new Promise(resolve => clipboard.get_text(type, (_, text) => resolve(text)));
+        const restored = await new Promise(resolve => {
+            clipboard.get_text(type, (_, text) => resolve(text));
+        });
         check(restored === 'text one' && state.data.items.length === 2, 'Search or restore failed');
         indicator.openClipboard();
         await sleep(300);
@@ -218,6 +315,10 @@ export default class SmokeDriver extends Extension {
         Object.assign(hub.state.ssh, fakeSsh);
         hub.emit('changed', 'ssh');
         await sleep(300);
+        const row = indicator()._deck._views.ssh._list.get_last_child();
+        if (row.get_first_child().accessible_name !== 'Expand deploy@bastion')
+            throw new Error('Expected only the fake SSH session');
+        row.get_first_child().emit('clicked', 1);
         findEnd().emit('clicked', 1);
         await sleep(300);
         if (findEnd()?.label !== 'End?')

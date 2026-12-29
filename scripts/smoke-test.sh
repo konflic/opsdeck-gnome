@@ -39,7 +39,7 @@ dbus-run-session -- bash -euo pipefail -c '
     gsettings set org.gnome.shell enabled-extensions "[\"$OPSDECK_UUID\", \"$DRIVER\"]"
     gnome-shell --headless --wayland --no-x11 --virtual-monitor 1600x1000 >"$LOG" 2>&1 &
     SHELL_PID=$!
-    for _ in $(seq 120); do
+    for _ in $(seq 160); do
         grep -qE "SMOKE (DONE|FAIL)" "$LOG" && break
         sleep 0.5
     done

@@ -3,6 +3,15 @@
   <schema id="org.gnome.shell.extensions.opsdeck" path="/org/gnome/shell/extensions/opsdeck/">
 
     <!-- Top bar -->
+    <key name="custom-status-spacing" type="b">
+      <default>false</default>
+      <summary>Override horizontal padding of status area buttons</summary>
+    </key>
+    <key name="status-padding" type="i">
+      <range min="0" max="12"/>
+      <default>6</default>
+      <summary>Horizontal padding on each side of a status area button in pixels</summary>
+    </key>
     <key name="show-panel-counters" type="b">
       <default>true</default>
       <summary>Show counters in the top bar</summary>
@@ -95,6 +104,27 @@
       <summary>Open clipboard history</summary>
     </key>
 
+    <key name="enable-cpu" type="b">
+      <default>true</default>
+      <summary>Show the CPU process list</summary>
+    </key>
+    <key name="refresh-interval-cpu" type="i">
+      <range min="1" max="60"/>
+      <default>3</default>
+      <summary>Process sampling interval while the CPU tab is open</summary>
+    </key>
+    <key name="cpu-sort" type="s">
+      <choices>
+        <choice value="cpu-desc"/><choice value="cpu-asc"/>
+        <choice value="rss-desc"/><choice value="rss-asc"/>
+        <choice value="pid-desc"/><choice value="pid-asc"/>
+        <choice value="command-desc"/><choice value="command-asc"/>
+        <choice value="user-desc"/><choice value="user-asc"/>
+      </choices>
+      <default>'cpu-desc'</default>
+      <summary>Process sort column and direction</summary>
+    </key>
+
     <!-- Module options -->
     <key name="system-panel-metric" type="s">
       <choices>
@@ -129,6 +159,19 @@
     </key>
 
     <!-- UI state -->
+    <key name="popup-size" type="(ii)">
+      <default>(580, 520)</default>
+      <summary>Popup width and height in logical pixels</summary>
+    </key>
+    <key name="prefs-default-width" type="i">
+      <default>640</default>
+    </key>
+    <key name="prefs-default-height" type="i">
+      <default>760</default>
+    </key>
+    <key name="prefs-maximized" type="b">
+      <default>false</default>
+    </key>
     <key name="last-tab" type="s">
       <default>'system'</default>
       <summary>Tab shown when the menu opens</summary>

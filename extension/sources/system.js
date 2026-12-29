@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: MIT
 //
 // Local host metrics: the same data Termix's Host Metrics plugin gathers
-// over SSH (CPU, memory, disk, network, temperature, GPU, processes), read
+// over SSH (CPU, memory, disk, network, temperature, GPU), read
 // directly from /proc and /sys on this machine.
 //
 // Cheap readings (CPU, memory, load, temperature, network counters) run on
 // every poll so the top-bar counter and history stay continuous. Expensive
-// ones (disks, GPU, battery, top processes) only run while the tab is open.
+// ones (disks, GPU, battery) only run while the tab is open.
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
-import {procInfo, signalBlocker, signalLadder} from '../lib/process.js';
-import {cpuPercent, describeCmdline, netRates, parseLoadavg, parseMeminfo, parseMounts, parseNetDev, parseNvidiaSmi,
-    parseProcStat, parseTop, parseUptime, pickCpuTemp} from '../lib/procfs.js';
+import {cpuPercent, netRates, parseLoadavg, parseMeminfo, parseMounts, parseNetDev, parseNvidiaSmi,
+    parseProcStat, parseUptime, pickCpuTemp} from '../lib/procfs.js';
 import {SourceError} from '../lib/source.js';
 import {readText, run, which} from '../lib/subprocess.js';
 import {usageLevel} from '../lib/format.js';
@@ -21,7 +20,6 @@ import {usageLevel} from '../lib/format.js';
 Gio._promisify(Gio.File.prototype, 'query_filesystem_info_async');
 
 const HISTORY = 60;            // samples kept for sparklines
-const TOP_ROWS = 6;
 
 /** Synchronous sysfs directory listing; only used once, for discovery. */
 function listDir(path) {
@@ -165,11 +163,11 @@ export class SystemSource {
         return t === null ? null : Math.round(t);
     }
 
-    /** Disks, GPUs, battery and top processes; the Hub only asks while the tab is open. */
+    /** Disks, GPUs and battery; the Hub only asks while the tab is open. */
     async fetchDetails() {
-        const [disks, gpus, battery, processes] = await Promise.all([
-            this._disks(), this._gpuStats(), this._battery(), this._topProcesses()]);
-        return {disks, gpus, battery, processes};
+        const [disks, gpus, battery] = await Promise.all([
+            this._disks(), this._gpuStats(), this._battery()]);
+        return {disks, gpus, battery};
     }
 
     async _disks() {
@@ -251,25 +249,6 @@ export class SystemSource {
         return {capacity: Number(capacity), status: status ?? 'Unknown', watts};
     }
 
-    async _topProcesses() {
-        const top = which('top');
-        if (!top)
-            return null;
-        const r = await run([top, '-b', '-n', '2', '-d', '0.5', '-w', '512', '-o', '%CPU'],
-            {cancellable: this._scope.cancellable, timeoutMs: 5000});
-        if (!r.ok)
-            return null;
-        const rows = parseTop(r.stdout).filter(p => p.command !== 'top').slice(0, TOP_ROWS);
-        // One /proc read per row: real ownership (top truncates long user
-        // names) and what the process is running (top only has its name).
-        await Promise.all(rows.map(async p => {
-            const info = await procInfo(p.pid, this._scope.cancellable);
-            p.own = signalBlocker(info, {expectComm: p.command}) === null;
-            p.label = (info && describeCmdline(info.argv)) || p.command;
-        }));
-        return rows;
-    }
-
     gauge(data, settings) {
         const pref = settings.get_string('system-panel-metric');
         // Machines without a readable CPU sensor fall back to CPU %.
@@ -279,11 +258,6 @@ export class SystemSource {
         }
         const pct = Math.round(pref === 'memory' ? data.memPct : data.cpu.total);
         return {value: pct, unit: '%', level: usageLevel(pct)};
-    }
-
-    /** @param {{pid: number, command: string}} proc - as listed, so a recycled PID is refused */
-    kill(proc) {
-        return signalLadder(proc.pid, this._scope, {expectComm: proc.command});
     }
 
     destroy() {}

@@ -2,6 +2,7 @@
 
 import {hostPortIndex} from '../../sources/docker.js';
 import {describePort, matchesPort, visiblePorts} from '../../sources/ports.js';
+import {formatEndpoint} from '../../lib/sockets.js';
 import {matchesQuery} from '../../lib/format.js';
 import {chip, copyButton, hbox, label, vbox} from '../widgets.js';
 import {SourceView} from './base.js';
@@ -35,7 +36,7 @@ export class PortsView extends SourceView {
     }
 
     _row(e) {
-        const row = hbox({style_class: 'opsdeck-row', x_expand: true});
+        const row = hbox({x_expand: true});
         row.add_child(label(`${e.port}`, 'opsdeck-port'));
 
         const info = vbox({x_expand: true, style_class: 'opsdeck-row-info'});
@@ -64,20 +65,25 @@ export class PortsView extends SourceView {
         ].filter(Boolean).join(' · '), 'opsdeck-meta'));
         row.add_child(info);
 
-        const actions = hbox({style_class: 'opsdeck-row-actions'});
-        if (e.proto === 'tcp')
-            actions.add_child(this.openUrlButton(`http://localhost:${e.port}`, `Open localhost:${e.port} in browser`));
-        actions.add_child(copyButton(() => describePort(e), `Copy port ${e.port} details`));
-        // Only a single owned process can be killed unambiguously.
-        if (e.processes.length === 1 && proc.own) {
-            actions.add_child(this.actionButton({
-                key: `ports:kill:${proc.pid}`, iconName: 'process-stop-symbolic', confirmText: 'Kill?',
-                variant: 'danger', accessibleName: `Kill ${proc.name} (PID ${proc.pid})`,
-                run: () => this.ctx.hub.sources.ports.kill(proc),
-            }));
-        }
-        row.add_child(actions);
-        return row;
+        const id = `${e.proto.toUpperCase()} ${e.port}`;
+        return this.expandable(id, id, row, (details, actions) => {
+            this.detail(details, 'Bound to', e.hosts.map(h => formatEndpoint(h, e.port)).join(', '));
+            this.detail(details, 'Scope', e.localOnly ? 'Loopback only' : 'Includes non-loopback addresses');
+            this.detail(details, 'Processes', e.processes.map(p => `${p.name} (PID ${p.pid})`).join(', ') || 'Unknown');
+            if (container)
+                this.detail(details, 'Docker', `${container.name} → ${container.containerPort}/${e.proto}`);
+            actions.add_child(copyButton(() => String(e.port), `Copy port ${e.port}`, 'Copy port'));
+            actions.add_child(copyButton(() => describePort(e), `Copy port ${e.port} details`, 'Copy details'));
+            if (e.proto === 'tcp')
+                actions.add_child(this.openUrlButton(`http://localhost:${e.port}`, `Open localhost:${e.port} in browser`));
+            if (e.processes.length === 1 && proc.own) {
+                actions.add_child(this.actionButton({
+                    key: `ports:kill:${proc.pid}`, text: 'Kill', confirmText: 'Kill?',
+                    variant: 'danger', accessibleName: `Kill ${proc.name} (PID ${proc.pid})`,
+                    run: () => this.ctx.hub.sources.ports.kill(proc),
+                }));
+            }
+        });
     }
 
     /** Container publishing this port, unless a visible non-docker process owns it. */

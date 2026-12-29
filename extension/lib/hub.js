@@ -19,7 +19,7 @@ import {Emitter} from './emitter.js';
 import {CancelledError} from './scope.js';
 import {SourceError} from './source.js';
 
-export const SOURCE_IDS = ['system', 'ports', 'ssh', 'docker', 'clipboard'];
+export const SOURCE_IDS = ['system', 'cpu', 'ports', 'ssh', 'docker', 'clipboard'];
 
 // Errors after which old data would be misleading rather than useful.
 const CLEARS_DATA = new Set(['missing', 'daemon', 'permission']);
@@ -102,7 +102,9 @@ export class Hub extends Emitter {
         if (this._visible === sourceId)
             return;
         this._visible = sourceId;
-        if (sourceId)
+        if (sourceId && this.sources[sourceId].visibleOnly)
+            this.refresh(sourceId, {force: true});
+        else if (sourceId)
             this._refreshDetails(sourceId);
     }
 
@@ -114,6 +116,8 @@ export class Hub extends Emitter {
     async refresh(sourceId, {force = false} = {}) {
         const sourceState = this.state[sourceId];
         if (!sourceState.enabled || this._scope.disposed)
+            return;
+        if (this.sources[sourceId].visibleOnly && this._visible !== sourceId)
             return;
         if (this._inflight[sourceId]) {
             // Never run two fetches of one source at once; a forced request

@@ -2,21 +2,34 @@
 
 A top-bar menu for your dev machine on GNOME Shell 46 and 50.
 
-This edition adds text clipboard history and GNOME 46 compatibility to [OpsDeck 1.1.0 by Nasif Naseef](https://github.com/nasif-naseef/opsdeck).
+This edition adds a resizable menu, process browser, status area controls, clipboard history and GNOME 46 compatibility to [OpsDeck 1.1.0 by Nasif Naseef](https://github.com/nasif-naseef/opsdeck).
 
 ![OpsDeck: System, Ports and Docker tabs](docs/screenshots/overview.png)
 
-- **System**: this machine's CPU (with history and a per-core strip), memory and swap, temperature, GPUs, network rates, disks, battery and top processes. It covers what Termix's Host Metrics plugin shows, read locally from `/proc` and `/sys`. Disks, GPU, battery and processes are only read while the tab is open. A sleeping NVIDIA dGPU is never woken by polling. The top bar can show CPU %, memory % or CPU temperature.
-- **Ports**: listening TCP sockets (UDP is optional) with process and PID. Actions: kill (TERM, then KILL), copy, and open in the browser.
-- **SSH**: incoming logins (`who`) and outgoing `ssh` clients (`ss` plus `/proc`). You can end your own sessions. A **Tunnels** section lists the port forwards your ssh clients hold open (`-L`, `-R`, `-D` and `-o …Forward`), with open-in-browser and copy.
-- **Docker**: containers via the CLI, with compose project and published ports. Running containers show CPU and memory, sampled only while the Docker tab is open. Actions: start, stop, restart, a shell in your terminal, and follow the logs.
+- **System** shows processor history, per-core usage, memory, swap, temperature, GPUs, network rates, disks and battery. The panel can show CPU usage, memory usage or CPU temperature.
+- **CPU** lists all processes visible to your account. Search by name, user or PID. Select a column to sort the whole list by name, PID, user, CPU or resident memory. Select it again to reverse the order. The sort is saved.
+- **Ports** shows listening TCP sockets and optional UDP sockets. Expand a port to see every bind address, visible processes and container mappings. Copy the port or details, open localhost or stop an owned process.
+- **SSH** lists incoming logins, outgoing clients and tunnels. Expand a session for its endpoints and forwarding rules. Ending a tunnel closes its entire SSH session.
+- **Docker** shows containers, Compose projects, published ports and live resource use. Expand a row to copy the ID, start, stop, restart, open a shell or follow logs.
 - **Clipboard** keeps a searchable, in-memory history of copied text. The module is optional and has no external dependencies.
 
 In the Ports tab, ports published by Docker show the container that owns them, and ports held by an `ssh` client are tagged as tunnels.
 
-Destructive actions need a second click to confirm. Kill is only offered for your own processes, and never for desktop-session processes (gnome-shell, Xwayland, pipewire, …). Each module has its own switch and optional top-bar counter. Clipboard listens for changes. The other modules use adjustable refresh intervals.
+Destructive actions need a second click to confirm. Kill is only offered for your own processes, and never for desktop-session processes (gnome-shell, Xwayland, pipewire, …). Each module has its own switch. CPU only samples while open and shows its count in the sidebar. Clipboard listens for changes. The other modules use adjustable refresh intervals.
 
 The extension reads local system information and uses your active Docker context. A remote Docker context connects to its configured host. The extension includes no account integrations or HTTP client.
+
+## Menu and status area
+
+Drag the corner grip to resize the menu. With the grip focused, arrow keys resize and Home resets the size. The menu and Preferences window remember their sizes independently.
+
+In **Settings → General → Status Area**, turn on **Custom horizontal spacing** to set 0–12 pixels of padding on each side of status buttons. Disable the standalone Status Area Horizontal Spacing extension when using this option. Turning the option off restores theme defaults.
+
+## Processes
+
+![Expanded CPU row with sort controls](docs/screenshots/cpu.png)
+
+The CPU module uses `ps` and `top` from procps. It displays 25 processes per page. Expand a process to see the parent PID, owner, state, thread count, start time, CPU time and resident memory. The row stays in place during updates while expanded. One fully used core counts as 100%. When a current sample is unavailable, the details identify the lifetime average from `ps`.
 
 ## Clipboard
 
@@ -57,7 +70,7 @@ The smoke test runs on a private D-Bus session with a temporary HOME. It never t
 extension/
   extension.js      lifecycle; one Scope cancels all I/O and timers on disable
   lib/              scope, subprocess, hub (polling and state), parsers
-  sources/          ports, ssh, docker, system, clipboard
+  sources/          system, cpu, ports, ssh, docker, clipboard
   ui/               indicator, deck (dropdown), views/*
   prefs.js          Adwaita preferences
 tests/              gjs unit tests and fixtures

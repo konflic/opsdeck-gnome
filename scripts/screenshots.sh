@@ -52,7 +52,7 @@ const crop = (name, x = 1000, y = 0, w = 600, h = 566) => {
     c.savev(\`\${out}/\${name}.png\`, 'png', [], []);
     return c;
 };
-const tabs = ['system', 'system-lower', 'ports', 'ssh', 'docker', 'clipboard'].map(t => crop(t));
+const tabs = ['system', 'system-lower', 'ports', 'ssh', 'docker', 'clipboard', 'cpu'].map(t => crop(t));
 crop('panel', 1180, 0, 420, 34);
 const pick = [tabs[0], tabs[2], tabs[4]];
 const gap = 24, w = 600, h = 566;
