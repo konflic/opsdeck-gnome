@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 //
 // OpsDeck: local system metrics, listening ports, SSH sessions, Docker
-// containers and clipboard history in one GNOME Shell top-bar menu.
+// containers, APT packages, Flatpak apps and clipboard history in a desktop window.
 //
 //   sources/*  fetch + parse + actions (no UI, unit tested under gjs)
 //   lib/hub    polling, per-source state, settings reactions
-//   ui/*       indicator counters and the dropdown deck
+//   ui/*       panel counters and the GTK window
 //
 // Every async resource hangs off a single Scope that disable() disposes first,
 // so no timer or subprocess outlives the extension.
@@ -15,12 +15,16 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {Hub} from './lib/hub.js';
 import {Scope} from './lib/scope.js';
+import {AptSource} from './sources/apt.js';
 import {ClipboardSource} from './sources/clipboard.js';
 import {CpuSource} from './sources/cpu.js';
 import {DockerSource} from './sources/docker.js';
+import {FlatpakSource} from './sources/flatpak.js';
 import {PortsSource} from './sources/ports.js';
 import {SshSource} from './sources/ssh.js';
 import {SystemSource} from './sources/system.js';
+import {watchPanels} from './ui/panels.js';
+import {WindowLauncher} from './ui/launcher.js';
 import {OpsDeckIndicator} from './ui/indicator.js';
 
 export default class OpsDeckExtension extends Extension {
@@ -33,20 +37,57 @@ export default class OpsDeckExtension extends Extension {
             ports: new PortsSource(this._scope),
             ssh: new SshSource(this._scope),
             docker: new DockerSource(this._scope),
+            apt: new AptSource(this._scope),
+            flatpak: new FlatpakSource(this._scope),
             clipboard: new ClipboardSource(this._settings, this._scope),
         };
         this._hub = new Hub(this._settings, this._scope, this._sources);
-        this._indicator = new OpsDeckIndicator({
-            extension: this,
-            settings: this._settings,
-            hub: this._hub,
-            scope: this._scope,
-        });
+        this._launcher = new WindowLauncher(this, this._hub);
+        this._indicator = this._addIndicator(true);
         Main.panel.addToStatusArea(this.uuid, this._indicator);
+        this._extras = new Map();
+        this._stopWatchingPanels = watchPanels(panels => this._syncPanels(panels));
         this._spacingSignals = ['custom-status-spacing', 'status-padding'].map(key =>
             this._settings.connect(`changed::${key}`, () => this._syncSpacing()));
         this._syncSpacing();
         this._hub.start();
+    }
+
+    _addIndicator(primary, compact = false) {
+        return new OpsDeckIndicator({extension: this, settings: this._settings, hub: this._hub,
+            launcher: this._launcher, primary, compact});
+    }
+
+    _syncPanels(panels) {
+        for (const indicator of [...this._extras.values()])
+            indicator.destroy();
+        const main = [...panels].find(([, panel]) => panel === Main.panel)?.[0] ?? Main.layoutManager.primaryIndex;
+        for (const monitor of Main.layoutManager.monitors) {
+            if (monitor.index === main)
+                continue;
+            let panel = panels.get(monitor.index);
+            let button = this._addIndicator(false, !panel);
+            if (panel) {
+                try {
+                    panel.addToStatusArea(this.uuid, button);
+                } catch {
+                    button.destroy();
+                    panel = null;
+                    button = this._addIndicator(false, true);
+                }
+            }
+            this._extras.set(monitor.index, button);
+            button.connect('destroy', () => this._extras.delete(monitor.index));
+            if (!panel) {
+                // Stock GNOME has no secondary panel. Keep a single small
+                // launcher at that screen's edge, hidden over fullscreen apps.
+                const size = Main.panel.height || 32;
+                button.container.add_style_class_name('opsdeck-monitor');
+                button.container.set_size(size, size);
+                button.container.set_position(monitor.x + monitor.width - size, monitor.y);
+                Main.layoutManager.addChrome(button.container, {trackFullscreen: true});
+            }
+        }
     }
 
     // One scoped class also covers indicators added later. Removing it
@@ -68,6 +109,10 @@ export default class OpsDeckExtension extends Extension {
     disable() {
         // Cancel I/O and timers first so nothing calls back into torn-down UI.
         this._scope.dispose();
+        this._stopWatchingPanels();
+        for (const button of [...this._extras.values()])
+            button.destroy();
+        this._launcher.destroy();
         this._spacingSignals.forEach(id => this._settings.disconnect(id));
         this._clearSpacing();
         this._indicator.destroy();

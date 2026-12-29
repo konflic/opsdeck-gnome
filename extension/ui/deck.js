@@ -1,218 +1,134 @@
 // SPDX-License-Identifier: MIT
-//
-// The dropdown: a nav rail of modules on the left, the active module's view
-// on the right, with a header carrying freshness info and actions.
 
-import St from 'gi://St';
-
-import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import Adw from 'gi://Adw?version=1';
+import Gtk from 'gi://Gtk?version=4.0';
 
 import {formatAgo} from '../lib/format.js';
 import {SOURCE_IDS} from '../lib/hub.js';
 import {CancelledError} from '../lib/scope.js';
 import {ConfirmTracker} from './confirm.js';
 import {button, hbox, label, vbox} from './widgets.js';
+import {AptView} from './views/apt.js';
 import {ClipboardView} from './views/clipboard.js';
 import {CpuView} from './views/cpu.js';
 import {DockerView} from './views/docker.js';
+import {FlatpakView} from './views/flatpak.js';
 import {PortsView} from './views/ports.js';
 import {SshView} from './views/ssh.js';
 import {SystemView} from './views/system.js';
 
 const MODULES = {
-    system: {title: 'System', heading: 'This Machine', View: SystemView},
-    cpu: {title: 'CPU', heading: 'CPU · Processes', View: CpuView},
-    ports: {title: 'Ports', heading: 'Listening Ports', View: PortsView},
-    ssh: {title: 'SSH', heading: 'SSH Sessions', View: SshView},
-    docker: {title: 'Docker', heading: 'Docker Containers', View: DockerView},
-    clipboard: {title: 'Clipboard', heading: 'Clipboard', View: ClipboardView},
+    system: ['System', 'This Machine', SystemView],
+    cpu: ['CPU', 'CPU · Processes', CpuView],
+    ports: ['Ports', 'Listening Ports', PortsView],
+    ssh: ['SSH', 'SSH Sessions', SshView],
+    docker: ['Docker', 'Docker', DockerView],
+    apt: ['APT', 'APT Packages', AptView],
+    flatpak: ['Flatpak', 'Flatpak Apps', FlatpakView],
+    clipboard: ['Clipboard', 'Clipboard', ClipboardView],
 };
 
 export class Deck {
-    /**
-     * @param {object} o
-     * @param {import('../lib/hub.js').Hub} o.hub
-     * @param {import('gi://Gio').default.Settings} o.settings
-     * @param {import('../lib/scope.js').Scope} o.scope
-     * @param {(name: string) => import('gi://Gio').default.Icon} o.icon
-     * @param {() => void} o.openPreferences
-     * @param {() => void} o.closeMenu
-     */
-    constructor({hub, settings, scope, icon, openPreferences, closeMenu}) {
+    constructor({hub, settings, scope, icon, send, window}) {
         this._hub = hub;
         this._settings = settings;
         this._scope = scope;
-        this._icon = icon;
-        this._open = false;
         this._busy = new Set();
-        this._tickId = 0;
-
-        this._renderId = 0;
-        // Arming a confirm happens inside a button's click handler; re-render
-        // on the next main-loop turn so the clicked button isn't destroyed
-        // while its own handler is still running.
         this._confirm = new ConfirmTracker(scope, settings, () => this._renderSoon());
+        const openPreferences = () => send({type: 'settings'});
         const ctx = {
-            hub,
-            settings,
+            hub, settings, openPreferences,
             confirm: this._confirm,
             scrollTop: () => { this._scroll.vadjustment.value = 0; },
             isBusy: key => this._busy.has(key),
             runAction: (id, key, fn, opts) => this._runAction(id, key, fn, opts),
-            openPreferences,
-            closeMenu,
         };
 
-        this.actor = hbox({style_class: 'opsdeck-deck'});
-        this._nav = vbox({style_class: 'opsdeck-nav'});
-        this.actor.add_child(this._nav);
+        const header = new Gtk.HeaderBar({decoration_layout: ':minimize,maximize,close'});
+        window.set_titlebar(header);
+        this._heading = new Adw.WindowTitle({title: 'OpsDeck'});
+        header.title_widget = this._heading;
+        this._refresh = button({iconName: 'view-refresh-symbolic', accessibleName: 'Refresh now',
+            onClick: () => hub.refresh(this._active)});
+        header.pack_start(this._refresh);
+        header.pack_end(button({iconName: 'emblem-system-symbolic', accessibleName: 'OpsDeck settings',
+            onClick: openPreferences}));
 
-        const main = vbox({style_class: 'opsdeck-main', x_expand: true});
-        this.actor.add_child(main);
-
-        // Header: title + freshness, then refresh & settings.
-        const header = hbox({style_class: 'opsdeck-header', x_expand: true});
-        const titles = vbox({x_expand: true});
-        this._title = label('', 'opsdeck-title');
-        this._subtitle = label('', 'opsdeck-subtitle');
-        titles.add_child(this._title);
-        titles.add_child(this._subtitle);
-        header.add_child(titles);
-        this._refresh = button({
-            iconName: 'view-refresh-symbolic',
-            styleClass: 'opsdeck-button opsdeck-button-icon-only',
-            accessibleName: 'Refresh now',
-            onClick: () => this._hub.refresh(this._active, {force: true}),
-        });
-        header.add_child(this._refresh);
-        header.add_child(button({
-            iconName: 'emblem-system-symbolic',
-            styleClass: 'opsdeck-button opsdeck-button-icon-only',
-            accessibleName: 'OpsDeck settings',
-            onClick: openPreferences,
-        }));
-        main.add_child(header);
-
-        this._scroll = new St.ScrollView({
-            style_class: 'opsdeck-scroll',
-            hscrollbar_policy: St.PolicyType.NEVER,
-            vscrollbar_policy: St.PolicyType.AUTOMATIC,
-            x_expand: true,
-            y_expand: true,
-        });
-        this._stack = vbox({x_expand: true});
-        this._scroll.set_child(this._stack);
-        main.add_child(this._scroll);
-
+        this._overlay = new Adw.ToastOverlay();
+        window.child = this._overlay;
+        const body = hbox({spacing: 0});
+        this._overlay.child = body;
+        const rail = vbox({css_classes: ['rail'], hexpand: false, spacing: 4, width_request: 176});
+        body.append(rail);
+        body.append(new Gtk.Separator({orientation: Gtk.Orientation.VERTICAL}));
+        this._scroll = new Gtk.ScrolledWindow({hscrollbar_policy: Gtk.PolicyType.NEVER, hexpand: true, vexpand: true});
+        this._stack = new Gtk.Stack({hhomogeneous: false, vhomogeneous: false});
+        this._scroll.child = this._stack;
+        body.append(this._scroll);
         this._views = {};
         this._navButtons = {};
         for (const id of SOURCE_IDS) {
-            const view = new MODULES[id].View(ctx);
-            view.actor.visible = false;
-            this._stack.add_child(view.actor);
-            this._views[id] = view;
-            this._navButtons[id] = this._makeNavButton(id);
-            this._nav.add_child(this._navButtons[id].actor);
+            const [title, heading, View] = MODULES[id];
+            this._views[id] = new View(ctx);
+            this._stack.add_named(this._views[id].actor, id);
+            const line = hbox({hexpand: true});
+            line.append(Gtk.Image.new_from_gicon(icon(id)));
+            line.append(label(title, 'heading', {hexpand: true, ellipsize: 0}));
+            const badge = label('', 'badge', {visible: false});
+            line.append(badge);
+            const actor = new Gtk.Button({child: line, css_classes: ['flat', 'module'], tooltip_text: heading});
+            actor.connect('clicked', () => this.select(id));
+            rail.append(actor);
+            this._navButtons[id] = {actor, badge};
         }
-
-        this._hubIds = [
-            hub.connect('changed', id => this._onChanged(id)),
-            // A fetch starting only changes the "refreshing" note, not the list.
-            hub.connect('loading', id => this._open && id === this._active && this._updateSubtitle()),
-            hub.connect('enabled-changed', () => this._syncNav()),
-        ];
-        // The tab the user last chose. It is only ever written on a click, so
-        // falling back while sources are still starting up (or disabled)
-        // never overwrites it.
         const saved = settings.get_string('last-tab');
         this._wanted = SOURCE_IDS.includes(saved) ? saved : 'system';
         this._syncNav();
+        scope.interval(5, () => this._updateSubtitle());
     }
 
-    _makeNavButton(id) {
-        const box = hbox({style_class: 'opsdeck-nav-content'});
-        box.add_child(new St.Icon({gicon: this._icon(id), style_class: 'opsdeck-nav-icon'}));
-        box.add_child(label(MODULES[id].title, 'opsdeck-nav-label', {x_expand: true}));
-        const badge = label('', 'opsdeck-nav-badge', {visible: false});
-        box.add_child(badge);
-        const actor = new St.Button({
-            style_class: 'opsdeck-nav-button',
-            child: box,
-            can_focus: true,
-            toggle_mode: false,
-            accessible_name: MODULES[id].heading,
-            x_expand: true,
-        });
-        actor.connect('clicked', () => this.select(id));
-        return {actor, badge};
-    }
-
-    /** User picked a tab: remember it and show it. */
     select(id) {
         this._wanted = id;
-        if (this._settings.get_string('last-tab') !== id)
-            this._settings.set_string('last-tab', id);
-        this._show(this._effectiveTab());
+        this._settings.set_string('last-tab', id);
+        this._syncNav();
     }
 
-    /** The wanted tab if its module is on, else the first enabled one. */
-    _effectiveTab() {
-        if (this._hub.state[this._wanted].enabled)
-            return this._wanted;
-        return SOURCE_IDS.find(s => this._hub.state[s].enabled) ?? this._wanted;
-    }
-
-    _show(id) {
-        if (this._active === 'clipboard' && id !== this._active)
-            this._views.clipboard.hideHistory();
-        this._refresh.visible = id !== 'clipboard';
-        this._active = id;
-        for (const sid of SOURCE_IDS) {
-            this._views[sid].actor.visible = sid === id;
-            if (sid === id)
-                this._navButtons[sid].actor.add_style_pseudo_class('checked');
-            else
-                this._navButtons[sid].actor.remove_style_pseudo_class('checked');
+    _syncNav() {
+        for (const id of SOURCE_IDS) {
+            const {actor, badge} = this._navButtons[id];
+            const {enabled, badge: count} = this._hub.state[id];
+            actor.visible = enabled;
+            badge.visible = Boolean(count && !count.quiet);
+            badge.label = count?.text ?? '';
         }
-        this._title.text = MODULES[id].heading;
-        this._syncVisibility();
+        const enabled = id => this._hub.state[id].enabled;
+        const id = enabled(this._wanted) ? this._wanted : SOURCE_IDS.find(enabled) ?? this._wanted;
+        if (id === this._active)
+            return;
+        if (this._active === 'clipboard') {
+            this._views.clipboard.hideHistory();
+            this._hub.state.clipboard.data = null;
+        }
+        this._active = id;
+        for (const [key, {actor}] of Object.entries(this._navButtons))
+            actor[key === id ? 'add_css_class' : 'remove_css_class']('selected');
+        this._refresh.visible = id !== 'clipboard';
+        this._heading.title = MODULES[id][1];
+        this._stack.visible_child_name = id;
+        this._scroll.vadjustment.value = 0;
+        this._hub.setVisible(id);
         this._renderActive();
     }
 
-    /** Only the source on screen gathers its expensive details. */
-    _syncVisibility() {
-        this._hub.setVisible(this._open ? this._active : null);
-    }
-
-    onMenuOpened() {
-        this._open = true;
-        this._syncVisibility();
-        this._renderActive();
-        // Keep "updated 12s ago" honest while the menu is visible.
-        this._tickId = this._scope.interval(5, () => this._updateSubtitle());
-    }
-
-    onMenuClosed() {
-        this._open = false;
-        this._syncVisibility();
-        this._tickId = this._scope.clear(this._tickId);
-        this._confirm.clear();
-        for (const view of Object.values(this._views))
-            view.collapseAll();
-        this._views.clipboard.hideHistory();
+    update(id) {
+        this._syncNav();
+        if (id === this._active || (id === 'docker' && this._active === 'ports'))
+            this._renderActive();
     }
 
     openClipboard() {
         this.select('clipboard');
-        this._scroll.vadjustment.value = 0;
         this._views.clipboard.focus();
-    }
-
-    _onChanged(id) {
-        this._updateBadge(id);
-        // The Ports view labels Docker-published ports, so it depends on docker data.
-        if (id === this._active || (id === 'docker' && this._active === 'ports'))
-            this._renderActive();
     }
 
     _renderSoon() {
@@ -225,60 +141,24 @@ export class Deck {
     }
 
     _renderActive() {
-        if (!this._open || !this._active)
-            return;
-        // Lists are rebuilt on every poll; keep the reader's scroll position.
-        const adj = this._scroll.vadjustment;
-        const keep = this._lastRendered === this._active ? adj.value : 0;
         this._views[this._active].render();
-        this._lastRendered = this._active;
-        adj.value = keep;
         this._updateSubtitle();
     }
 
     _updateSubtitle() {
         const s = this._hub.state[this._active];
+        let subtitle;
         if (!s.enabled)
-            this._subtitle.text = 'Disabled';
+            subtitle = 'Disabled';
         else if (this._active === 'clipboard')
-            this._subtitle.text = s.data?.paused ? 'Capture paused' : 'In memory · Click to copy';
-        else if (s.loading && !s.updatedAt)
-            this._subtitle.text = 'Loading…';
+            subtitle = s.data?.paused ? 'Capture paused' : 'In memory · Click to copy';
         else if (!s.updatedAt)
-            this._subtitle.text = s.error ? 'Unavailable' : 'Waiting for first update';
+            subtitle = s.error ? 'Unavailable' : 'Loading…';
         else
-            this._subtitle.text = `Updated ${formatAgo(s.data?.fetchedAt ?? s.updatedAt)}${s.loading ? ' · refreshing' : ''}`;
+            subtitle = `Updated ${formatAgo(s.data?.fetchedAt ?? s.updatedAt)}`;
+        this._heading.subtitle = subtitle;
     }
 
-    _updateBadge(id) {
-        const {badge} = this._navButtons[id];
-        const d = this._hub.display(id);
-        badge.visible = d !== null && !d.quiet;
-        badge.style_class = 'opsdeck-nav-badge';
-        if (!badge.visible)
-            return;
-        badge.text = d.text;
-        if (d.level && d.level !== 'ok')
-            badge.add_style_class_name(`opsdeck-level-${d.level}`);
-    }
-
-    _syncNav() {
-        for (const id of SOURCE_IDS) {
-            this._navButtons[id].actor.visible = this._hub.state[id].enabled;
-            this._updateBadge(id);
-        }
-        // Follow modules turning on/off without touching the saved choice.
-        const tab = this._effectiveTab();
-        if (tab !== this._active)
-            this._show(tab);
-    }
-
-    /**
-     * @param {string} id - source to refresh afterwards
-     * @param {string} key - busy-state key
-     * @param {() => Promise<{ok: boolean, message: string}>} fn
-     * @param {{refresh?: boolean}} [opts]
-     */
     async _runAction(id, key, fn, {refresh = true} = {}) {
         if (this._busy.has(key))
             return;
@@ -286,30 +166,18 @@ export class Deck {
         this._renderSoon();
         try {
             const result = await fn();
-            if (!result.ok)
-                Main.notifyError('OpsDeck', result.message);
+            if (!this._scope.disposed && (!result.ok || id === 'flatpak'))
+                this._overlay.add_toast(new Adw.Toast({title: result.message}));
         } catch (e) {
-            if (e instanceof CancelledError || this._scope.disposed)
-                return;
-            console.error(`[OpsDeck] action ${key} failed: ${e.stack ?? e}`);
-            Main.notifyError('OpsDeck', String(e.message ?? e));
+            if (!(e instanceof CancelledError) && !this._scope.disposed)
+                this._overlay.add_toast(new Adw.Toast({title: String(e.message ?? e)}));
         } finally {
             if (!this._scope.disposed) {
                 this._busy.delete(key);
                 if (refresh)
-                    this._hub.refresh(id, {force: true});
-                else
-                    this._renderSoon();
+                    this._hub.refresh(id);
+                this._renderSoon();
             }
         }
-    }
-
-    destroy() {
-        for (const hid of this._hubIds)
-            this._hub.disconnect(hid);
-        this._tickId = this._scope.clear(this._tickId);
-        this._renderId = this._scope.clear(this._renderId);
-        this._confirm.clear();
-        this.actor.destroy();
     }
 }

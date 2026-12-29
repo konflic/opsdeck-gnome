@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //
-// Docker containers via the docker CLI (works with rootless and remote
+// Docker containers, images and volumes via the docker CLI (works with rootless and remote
 // contexts too, since we inherit the user's docker config).
 
 import {CancelledError} from '../lib/scope.js';
@@ -35,18 +35,52 @@ const ID_RE = /^[0-9a-f]{12,64}$/;
 
 const MAX_RANGE = 1024; // don't expand absurd published port ranges
 
-/** Parse `docker ps -a --format '{{json .}}'` (one JSON object per line). */
-export function parseContainers(raw) {
-    const out = [];
+function* jsonRows(raw) {
     for (const line of raw.split('\n')) {
         if (!line.trim())
             continue;
-        let o;
         try {
-            o = JSON.parse(line);
+            const row = JSON.parse(line);
+            if (row && typeof row === 'object')
+                yield row;
         } catch {
-            continue;
+            // Some CLI versions include diagnostics alongside the JSON lines.
         }
+    }
+}
+
+export function parseImages(raw) {
+    const images = [];
+    for (const row of jsonRows(raw)) {
+        if (!row.ID)
+            continue;
+        const id = String(row.ID);
+        const shortId = id.replace(/^sha256:/, '').slice(0, 12);
+        const repo = row.Repository === '<none>' ? '' : row.Repository;
+        const tag = row.Tag === '<none>' ? '' : row.Tag;
+        const digest = row.Digest === '<none>' ? '' : row.Digest;
+        const ref = repo && tag ? `${repo}:${tag}` : repo && digest ? `${repo}@${digest}` : '';
+        images.push({id, shortId, digest, ref, name: ref || repo || 'Untagged image',
+            size: row.Size, created: row.CreatedAt || row.CreatedSince});
+    }
+    return images;
+}
+
+export function parseVolumes(raw) {
+    const volumes = [];
+    for (const row of jsonRows(raw)) {
+        if (!row.Name)
+            continue;
+        volumes.push({name: row.Name, driver: row.Driver, scope: row.Scope,
+            mount: row.Mountpoint, project: parseLabels(row.Labels)['com.docker.compose.project']});
+    }
+    return volumes.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Parse `docker ps -a --format '{{json .}}'` (one JSON object per line). */
+export function parseContainers(raw) {
+    const out = [];
+    for (const o of jsonRows(raw)) {
         const state = (o.State ?? '').toLowerCase() ||
             ((o.Status ?? '').startsWith('Up') ? 'running' : 'exited');
         out.push({
@@ -131,13 +165,7 @@ export function hostPortIndex(containers) {
  */
 export function parseStats(raw) {
     const out = new Map();
-    for (const line of raw.split('\n')) {
-        let o;
-        try {
-            o = JSON.parse(line);
-        } catch {
-            continue;
-        }
+    for (const o of jsonRows(raw)) {
         const id = String(o.ID ?? o.Container ?? '').slice(0, 12);
         if (!id)
             continue;
@@ -178,13 +206,14 @@ export class DockerSource {
         this._scope = scope;
     }
 
-    /**
-     * Per-container CPU/memory; the Hub only calls this while the Docker tab
-     * is on screen.
-     *
-     * @returns {Promise<Map<string, ContainerStats>>}
-     */
-    async fetchDetails() {
+    // Only the selected list needs a request. The regular container poll
+    // stays independent so panel counts and published ports remain current.
+    async fetchDetails(kind) {
+        if (kind === 'images')
+            return parseImages(await this._list(['image', 'ls', '--no-trunc', '--digests']));
+        if (kind === 'volumes')
+            return parseVolumes(await this._list(['volume', 'ls']));
+
         const docker = which('docker');
         if (!docker)
             return new Map();
@@ -198,10 +227,14 @@ export class DockerSource {
     }
 
     async fetch() {
+        return parseContainers(await this._list(['ps', '-a']));
+    }
+
+    async _list(args) {
         const docker = which('docker');
         if (!docker)
             throw new SourceError('missing', 'Docker is not installed');
-        const r = await run([docker, 'ps', '-a', '--format', '{{json .}}'],
+        const r = await run([docker, ...args, '--format', '{{json .}}'],
             {cancellable: this._scope.cancellable, timeoutMs: 8000});
         if (r.cancelled)
             throw new CancelledError();
@@ -210,7 +243,7 @@ export class DockerSource {
                 throw new SourceError('daemon', 'Docker did not respond', 'The daemon may be hung.');
             throw classifyDockerError(r.stderr);
         }
-        return parseContainers(r.stdout);
+        return r.stdout;
     }
 
     count(containers) {

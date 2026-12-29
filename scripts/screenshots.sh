@@ -3,7 +3,7 @@
 #
 # Store screenshots with made-up data: boots a throw-away headless GNOME Shell
 # (private D-Bus, temporary HOME), lets scripts/screenshot-driver feed OpsDeck
-# fake data, then crops each tab to the top bar + menu into docs/screenshots/.
+# fake data, then crops each tab to the window into docs/screenshots/.
 #
 #   scripts/screenshots.sh [path/to/opsdeck.zip]
 
@@ -26,6 +26,7 @@ chmod 700 "$XDG_RUNTIME_DIR"
 gnome-extensions install --force "$ZIP"
 cp -r "$ROOT/scripts/screenshot-driver" "$XDG_DATA_HOME/gnome-shell/extensions/$DRIVER"
 
+cp "$ROOT/scripts/window-shots.js" "$XDG_DATA_HOME/gnome-shell/extensions/$UUID/ui/main.js"
 export OPSDECK_UUID="$UUID" OPSDECK_SHOTS="$SANDBOX/raw" LOG="$SANDBOX/shell.log" DRIVER
 dbus-run-session -- bash -euo pipefail -c '
     gsettings set org.gnome.shell disable-user-extensions false
@@ -40,22 +41,23 @@ dbus-run-session -- bash -euo pipefail -c '
     wait "$SHELL_PID" 2>/dev/null || true
 ' >/dev/null 2>&1 || true
 
-grep -q 'SHOTS DONE' "$LOG" || { grep SHOTS "$LOG"; echo "FAIL: driver did not finish"; exit 1; }
+grep -q 'SHOTS DONE' "$LOG" || { grep -E 'SHOTS|ERROR|CRITICAL|WARNING.*Gtk' "$LOG" ; echo "FAIL: driver did not finish"; exit 1; }
 
-# Crop to the top-right corner (top bar + menu) and build a 3-up overview.
+# Crop screenshots to the GTK window frame reported by Mutter.
+IFS=, read -r left top width height < "$SANDBOX/raw/frame" || true
 gjs -c "
 const {GdkPixbuf} = imports.gi;
 const raw = '$SANDBOX/raw', out = '$OUT';
-const crop = (name, x = 1000, y = 0, w = 600, h = 566) => {
+const crop = (name, x = $left, y = $top, w = $width, h = $height) => {
     const src = GdkPixbuf.Pixbuf.new_from_file(\`\${raw}/\${name}.png\`);
     const c = src.new_subpixbuf(x, y, w, h).copy();
     c.savev(\`\${out}/\${name}.png\`, 'png', [], []);
     return c;
 };
-const tabs = ['system', 'system-lower', 'ports', 'ssh', 'docker', 'clipboard', 'cpu'].map(t => crop(t));
+const tabs = ['system', 'system-lower', 'ports', 'ssh', 'docker', 'clipboard', 'cpu', 'apt', 'flatpak', 'images', 'volumes'].map(t => crop(t));
 crop('panel', 1180, 0, 420, 34);
 const pick = [tabs[0], tabs[2], tabs[4]];
-const gap = 24, w = 600, h = 566;
+const gap = 24, w = $width, h = $height;
 const hero = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, true, 8, w * 3 + gap * 4, h + gap * 2);
 hero.fill(0x1e1e24ff);
 pick.forEach((p, i) => p.copy_area(0, 0, w, h, hero, gap + i * (w + gap), gap));

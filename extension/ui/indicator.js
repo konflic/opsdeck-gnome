@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //
-// Top-bar button: one compact counter per module, and the Deck dropdown.
+// Top-bar button: one compact counter per module, and a native GTK window.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -12,15 +12,11 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
-import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {SOURCE_IDS} from '../lib/hub.js';
-import {PopupResize} from './resize.js';
-import {Deck} from './deck.js';
-import {hbox} from './widgets.js';
 
 const SHORTCUT = 'opsdeck-open-clipboard';
-const COUNTERS = SOURCE_IDS.filter(id => id !== 'cpu');
+const COUNTERS = SOURCE_IDS.filter(id => !['cpu', 'apt', 'flatpak'].includes(id));
 const COUNTER_SETTINGS = ['show-panel-counters', 'hide-zero-counters',
     ...COUNTERS.map(id => `show-${id}-counter`)];
 
@@ -31,10 +27,9 @@ class OpsDeckIndicator extends PanelMenu.Button {
      * @param {import('resource:///org/gnome/shell/extensions/extension.js').Extension} o.extension
      * @param {import('gi://Gio').default.Settings} o.settings
      * @param {import('../lib/hub.js').Hub} o.hub
-     * @param {import('../lib/scope.js').Scope} o.scope
      */
-    _init({extension, settings, hub, scope}) {
-        super._init(0.5, 'OpsDeck', false);
+    _init({extension, settings, hub, launcher, primary = false, compact = false}) {
+        super._init(0.5, 'OpsDeck', true);
         this.add_style_class_name('opsdeck-indicator');
         this._settings = settings;
         this._hub = hub;
@@ -49,12 +44,12 @@ class OpsDeckIndicator extends PanelMenu.Button {
         };
 
         // Top bar
-        const box = hbox({style_class: 'panel-status-indicators-box opsdeck-counters'});
+        const box = new St.BoxLayout({style_class: 'panel-status-indicators-box opsdeck-counters'});
         this._fallbackIcon = new St.Icon({gicon: icon('opsdeck'), style_class: 'system-status-icon'});
         box.add_child(this._fallbackIcon);
         this._counters = {};
         for (const id of COUNTERS) {
-            const counter = hbox({style_class: 'opsdeck-counter', y_align: Clutter.ActorAlign.CENTER});
+            const counter = new St.BoxLayout({style_class: 'opsdeck-counter', y_align: Clutter.ActorAlign.CENTER});
             counter.add_child(new St.Icon({gicon: icon(id), style_class: 'opsdeck-counter-icon'}));
             const text = new St.Label({style_class: 'opsdeck-counter-label', y_align: Clutter.ActorAlign.CENTER});
             counter.add_child(text);
@@ -63,42 +58,31 @@ class OpsDeckIndicator extends PanelMenu.Button {
         }
         this.add_child(box);
 
-        // Dropdown
-        this.menu.box.add_style_class_name('opsdeck-menu');
-        this._deck = new Deck({
-            hub, settings, scope, icon,
-            openPreferences: () => {
-                this.menu.close();
-                extension.openPreferences();
-            },
-            closeMenu: () => this.menu.close(),
-        });
-        const item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
-        // Only the wrapper is inert. Avoid the theme's disabled menu colours
-        // cascading to all the interactive controls inside it.
-        item.style_class = 'opsdeck-menu-item';
-        this._resize = new PopupResize(this, this._deck.actor, settings, icon('resize'));
-        item.add_child(this._resize.actor);
-        this.menu.addMenuItem(item);
-
-        this.menu.connect('open-state-changed', (_menu, open) => {
-            if (open) {
-                this._resize.open();
-                hub.refreshAll();
-                this._deck.onMenuOpened();
-            } else {
-                this._resize.close();
-                this._deck.onMenuClosed();
-            }
-        });
-
+        this.launcher = launcher;
+        this._compact = compact;
         this._hubId = hub.connect('changed', id => this._updateCounter(id));
         this._settingsIds = COUNTER_SETTINGS.map(k =>
             settings.connect(`changed::${k}`, () => this._updateAll()));
-        for (const key of ['enable-clipboard', 'clipboard-shortcut-enabled'])
-            this._settingsIds.push(settings.connect(`changed::${key}`, () => this._syncShortcut()));
-        this._syncShortcut();
+        if (primary) {
+            for (const key of ['enable-clipboard', 'clipboard-shortcut-enabled'])
+                this._settingsIds.push(settings.connect(`changed::${key}`, () => this._syncShortcut()));
+            this._syncShortcut();
+        }
+        // A monitor's panel may be destroyed independently by Dash to Panel.
+        this.connect('destroy', () => this._disconnect());
         this._updateAll();
+    }
+
+    vfunc_event(event) {
+        const type = event.type();
+        if ((type === Clutter.EventType.BUTTON_PRESS && event.get_button() === 1) ||
+            type === Clutter.EventType.TOUCH_BEGIN ||
+            (type === Clutter.EventType.KEY_PRESS && [Clutter.KEY_Return, Clutter.KEY_space,
+                Clutter.KEY_KP_Enter].includes(event.get_key_symbol()))) {
+            this.launcher.open(null, Main.layoutManager.findIndexForActor(this));
+            return Clutter.EVENT_STOP;
+        }
+        return Clutter.EVENT_PROPAGATE;
     }
 
     _syncShortcut() {
@@ -117,8 +101,7 @@ class OpsDeckIndicator extends PanelMenu.Button {
     openClipboard() {
         if (!this._hub.state.clipboard.enabled)
             return;
-        this.menu.open();
-        this._deck.openClipboard();
+        this.launcher.open('clipboard');
     }
 
     _updateAll() {
@@ -131,7 +114,7 @@ class OpsDeckIndicator extends PanelMenu.Button {
             return;
         const {actor, text} = this._counters[id];
         const d = this._hub.display(id);
-        const show = this._settings.get_boolean('show-panel-counters') &&
+        const show = !this._compact && this._settings.get_boolean('show-panel-counters') &&
             this._settings.get_boolean(`show-${id}-counter`) &&
             d !== null &&
             !(d.quiet && this._settings.get_boolean('hide-zero-counters'));
@@ -146,15 +129,11 @@ class OpsDeckIndicator extends PanelMenu.Button {
         this._fallbackIcon.visible = COUNTERS.every(sid => !this._counters[sid].actor.visible);
     }
 
-    destroy() {
+    _disconnect() {
         if (this._bound)
             Main.wm.removeKeybinding(SHORTCUT);
         this._hub.disconnect(this._hubId);
         for (const sid of this._settingsIds)
             this._settings.disconnect(sid);
-        this.menu.close();
-        this._resize.destroy();
-        this._deck.destroy();
-        super.destroy();
     }
 });

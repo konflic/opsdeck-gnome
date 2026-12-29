@@ -58,7 +58,6 @@ const FAKE = {
             {device: '/dev/nvme0n1p1', mount: '/boot/efi', fstype: 'vfat', used: 64 * MiB, free: 448 * MiB, size: 512 * MiB, pct: 12.5},
         ],
         gpus: [{vendor: 'nvidia', name: 'NVIDIA GeForce RTX 4070', util: 18, memUsed: 2.1 * GiB, memTotal: 8 * GiB, temp: 52, power: 21.4}],
-        battery: {capacity: 87, status: 'Discharging', watts: 14.2},
     }),
 
     cpu: () => [
@@ -67,7 +66,7 @@ const FAKE = {
         {pid: 30442, user: 'alex', cpu: 34, rss: 2.3 * GiB, command: 'python3', own: true},
         {pid: 2210, user: 'alex', cpu: 12, rss: 610 * MiB, command: 'code', own: true},
         {pid: 1874, user: 'postgres', cpu: 6, rss: 180 * MiB, command: 'postgres', own: false},
-    ].map(p => ({...p, key: String(p.pid), state: 'R', threads: 8, parent: 4021, uid: 1000,
+    ].map(p => ({...p, key: String(p.pid), state: 'R', threads: 8, parent: p.pid > 30000 ? 2210 : 1, uid: 1000,
         seconds: 900, time: '00:02:46', started: 'Mon Dec 21 09:00:00 2026'})),
 
     ports: () => [
@@ -105,12 +104,34 @@ const FAKE = {
             c('5b6c7d8e9f01', 'mailpit', 'axllent/mailpit', 'exited', 'Exited (0) 2 days ago', [], [], null),
         ];
     },
-    dockerDetails: () => new Map([
+    apt: () => [
+        {key: 'curl', version: '8.5.0', section: 'web', size: 504100, dependencies: ['libcurl4', 'libc6']},
+        {key: 'git', version: '2.43.0', section: 'vcs', size: 23045000, dependencies: ['libcurl4', 'libc6']},
+        {key: 'libc6', version: '2.39', section: 'libs', size: 13500000, dependencies: [], auto: true},
+        {key: 'libcurl4', version: '8.5.0', section: 'libs', size: 821310, dependencies: ['libc6'], auto: true},
+    ].map(p => ({...p, arch: 'amd64'})),
+    flatpak: () => [
+        {key: 'demo', name: 'Drawing Studio', id: 'org.example.Drawing', installation: 'user', arch: 'x86_64',
+            branch: 'stable', version: '4.2', size: '61.2 MB', origin: 'flathub', runtime: 'org.gnome.Platform/x86_64/48'},
+        {key: 'editor', name: 'Editor', id: 'org.example.Editor', installation: 'system', size: '32.8 MB'},
+    ],
+    dockerDetails: kind => {
+        if (kind === 'images')
+            return ['shop/api:dev', 'redis:7-alpine', 'postgres:16', 'nginx:1.27'].map((ref, i) => ({
+                name: ref, ref, id: 'sha256:' + '34ac987ee8cc167a'.repeat(4), shortId: '34ac987ee8cc',
+                created: '2026-12-20 15:06:04 +0000 UTC', size: ['183 MB', '40 MB', '411 MB', '86 MB'][i],
+            }));
+        if (kind === 'volumes')
+            return ['shop_db', 'shop_cache', 'worker_logs'].map(name => ({
+                name, project: name.split('_')[0], scope: 'local', driver: 'local',
+            }));
+        return new Map([
         ['3f9a1c0d2b7e', {cpu: '4.12%', mem: '182.4MiB', memPct: 0.6}],
         ['8c41e2f05a93', {cpu: '0.31%', mem: '9.8MiB', memPct: 0.03}],
         ['a07d93b1c6f4', {cpu: '1.07%', mem: '96.2MiB', memPct: 0.3}],
         ['d2e58f7a0c11', {cpu: '0.02%', mem: '7.1MiB', memPct: 0.02}],
-    ]),
+        ]);
+    },
 };
 
 function screenshot(name) {
@@ -141,37 +162,27 @@ export default class ScreenshotDriver extends Extension {
         const indicator = Main.panel.statusArea[TARGET];
         const hub = indicator._hub;
         indicator._settings.set_boolean('enable-clipboard', true);
-        for (const id of ['system', 'cpu', 'ports', 'ssh', 'docker', 'clipboard']) {
+        for (const id of ['system', 'cpu', 'ports', 'ssh', 'docker', 'apt', 'flatpak', 'clipboard']) {
             hub.sources[id].fetch = async () => FAKE[id]();
             if (FAKE[`${id}Details`])
-                hub.sources[id].fetchDetails = async () => FAKE[`${id}Details`]();
+                hub.sources[id].fetchDetails = async kind => FAKE[`${id}Details`](kind);
         }
         hub.refreshAll({force: true});
         await sleep(1500);
 
-        indicator.menu.open();
-        await sleep(1500);
-        for (const tab of ['system', 'cpu', 'ports', 'ssh', 'docker', 'clipboard']) {
-            indicator._deck.select(tab);
-            await sleep(1800);
-            if (['cpu', 'ssh', 'docker', 'ports'].includes(tab)) {
-                const list = indicator._deck._views[tab]._list;
-                const rows = list.get_children().filter(a => a.has_style_class_name('opsdeck-expandable'));
-                rows[tab === 'ports' ? 1 : 0].get_first_child().emit('clicked', 1);
-                await sleep(350);
-            }
-            await screenshot(tab);
-            if (tab === 'system') {
-                const adj = indicator._deck._scroll.vadjustment;
-                adj.value = adj.upper;
-                await sleep(800);
-                await screenshot('system-lower');
-                adj.value = 0;
-            }
+        indicator.launcher.open();
+        const marker = GLib.build_filenamev([GLib.get_home_dir(), 'ready']);
+        while (true) {
+            while (!GLib.file_test(marker, GLib.FileTest.EXISTS))
+                await sleep(100);
+            const id = new TextDecoder().decode(GLib.file_get_contents(marker)[1]);
+            const rect = indicator.launcher.window.get_frame_rect();
+            GLib.file_set_contents(`${OUT}/frame`, [rect.x, rect.y, rect.width, rect.height].join(','));
+            await screenshot(id);
+            GLib.unlink(marker);
+            if (id === 'clipboard')
+                break;
         }
-        indicator._deck.select('system');
-        indicator.menu.close();
-        await sleep(600);
         await screenshot('panel');
     }
 

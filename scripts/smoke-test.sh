@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 #
 # Boot a throw-away headless GNOME Shell with OpsDeck installed, let the
-# test-only driver extension (scripts/smoke-driver) open the menu on every
+# test-only driver extension (scripts/smoke-driver) open the window on every
 # tab and cycle disable/enable, then fail on any OpsDeck JS error.
 #
 # Runs on a private D-Bus session with a temporary HOME, so it never touches
@@ -33,11 +33,36 @@ chmod 700 "$XDG_RUNTIME_DIR"
 gnome-extensions install --force "$ZIP"
 cp -r "$ROOT/scripts/smoke-driver" "$XDG_DATA_HOME/gnome-shell/extensions/$DRIVER"
 
+cp "$ROOT/scripts/window-smoke.js" "$XDG_DATA_HOME/gnome-shell/extensions/$UUID/ui/main.js"
+mkdir "$HOME/bin"
+cat > "$HOME/bin/flatpak" <<'MOCK'
+#!/bin/sh
+case "$1" in
+  list) if [ ! -e "$HOME/purge.log" ]; then
+      printf 'org.example.Demo\tx86_64\tstable\tuser\tflathub\tDemo\t1.0\t25 MB\torg.example.Platform\n'
+  fi ;;
+  uninstall) echo "$*" > "$HOME/purge.log" ;;
+  *) exit 1 ;;
+esac
+MOCK
+chmod +x "$HOME/bin/flatpak"
+export PATH="$HOME/bin:$PATH"
+
+export DASH_UUID=""
+if [[ -n "${OPSDECK_TEST_DASH:-}" ]]; then
+    DASH_UUID=dash-to-panel@jderose9.github.com
+    cp -r "$OPSDECK_TEST_DASH" "$XDG_DATA_HOME/gnome-shell/extensions/$DASH_UUID"
+fi
+
 export OPSDECK_UUID="$UUID" OPSDECK_SHOTS="${2:-}" LOG DRIVER
 dbus-run-session -- bash -euo pipefail -c '
     gsettings set org.gnome.shell disable-user-extensions false
-    gsettings set org.gnome.shell enabled-extensions "[\"$OPSDECK_UUID\", \"$DRIVER\"]"
-    gnome-shell --headless --wayland --no-x11 --virtual-monitor 1600x1000 >"$LOG" 2>&1 &
+    if [[ -n "$DASH_UUID" ]]; then
+        gsettings set org.gnome.shell enabled-extensions "[\"$DASH_UUID\", \"$OPSDECK_UUID\", \"$DRIVER\"]"
+    else
+        gsettings set org.gnome.shell enabled-extensions "[\"$OPSDECK_UUID\", \"$DRIVER\"]"
+    fi
+    gnome-shell --headless --wayland --no-x11 --virtual-monitor 1600x1000 --virtual-monitor 1280x900 >"$LOG" 2>&1 &
     SHELL_PID=$!
     for _ in $(seq 160); do
         grep -qE "SMOKE (DONE|FAIL)" "$LOG" && break

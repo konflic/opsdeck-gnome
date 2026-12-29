@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 
-import St from 'gi://St';
+import Gtk from 'gi://Gtk?version=4.0';
 
 import {MAX_PINS, preview} from '../../lib/clipboard.js';
 import {formatAgo, matchesQuery} from '../../lib/format.js';
-import {button, hbox, label, vbox} from '../widgets.js';
+import {button, clear, hbox, label, vbox} from '../widgets.js';
 import {SourceView} from './base.js';
 
 export class ClipboardView extends SourceView {
@@ -28,26 +28,26 @@ export class ClipboardView extends SourceView {
             },
         });
         this.addToolbarButton(this._clear);
-        this._entry.clutter_text.connect('activate', () => {
+        this._entry.connect('activate', () => {
             if (this._first !== null)
                 this._restore(this._first);
         });
     }
 
     focus() {
-        this._entry.grab_key_focus();
+        this._entry.grab_focus();
     }
 
     hideHistory() {
         if (this.query)
             this._entry.set_text('');
-        this._list.destroy_all_children();
+        clear(this._list);
         this._first = null;
     }
 
     _restore(id) {
         this._source.copy(id);
-        this.ctx.closeMenu();
+        this._entry.set_text('');
     }
 
     build(list, {items, paused}) {
@@ -56,7 +56,7 @@ export class ClipboardView extends SourceView {
         const armed = this.ctx.confirm.isArmed('clipboard:clear');
         this._clear.visible = items.length > 0;
         this._clear.label = armed ? 'Clear all?' : 'Clear all';
-        this._clear.style_class = 'opsdeck-button opsdeck-button-danger' + (armed ? ' opsdeck-armed' : '');
+        this._clear[armed ? 'add_css_class' : 'remove_css_class']('destructive-action');
         const hits = items.filter(item => matchesQuery(this.query, item.text));
         const full = items.filter(i => i.pinned).length >= MAX_PINS;
         this._first = null;
@@ -72,32 +72,32 @@ export class ClipboardView extends SourceView {
             this._first ??= group[0].id;
             this.heading(list, pinned ? 'Pinned' : 'Recent');
             for (const item of group)
-                list.add_child(this._row(item, full));
+                list.append(this._row(item, full));
         }
     }
 
     _row({id, text, pinned, time}, full) {
-        const row = hbox({style_class: 'opsdeck-row opsdeck-clip-row', x_expand: true});
-        const info = vbox({style_class: 'opsdeck-row-info', x_expand: true});
+        const row = hbox({css_classes: ['opsdeck-row', 'opsdeck-clip-row'], hexpand: true});
+        const info = vbox({css_classes: ['opsdeck-row-info'], hexpand: true});
         const title = preview(text);
-        info.add_child(label(title, 'opsdeck-row-title', {x_expand: true}));
+        info.append(label(title, 'opsdeck-row-title', {hexpand: true}));
         const length = Array.from(text).length;
-        info.add_child(label(`${formatAgo(time)} · ${length} ${length === 1 ? 'character' : 'characters'}`, 'opsdeck-meta'));
-        const restore = new St.Button({child: info, x_expand: true, can_focus: true,
-            style_class: 'opsdeck-clip-text', accessible_name: `Copy ${title}`});
+        info.append(label(`${formatAgo(time)} · ${length} ${length === 1 ? 'character' : 'characters'}`, 'opsdeck-meta'));
+        const restore = new Gtk.Button({child: info, hexpand: true,
+            css_classes: ['flat'], tooltip_text: `Copy ${title}`});
         restore.connect('clicked', () => this._restore(id));
-        row.add_child(restore);
+        row.append(restore);
         const styleClass = 'opsdeck-button opsdeck-button-icon-only';
-        row.add_child(button({iconName: 'edit-copy-symbolic', styleClass,
+        row.append(button({iconName: 'edit-copy-symbolic', styleClass,
             accessibleName: 'Copy text', onClick: () => this._restore(id)}));
-        row.add_child(button({
+        row.append(button({
             iconName: pinned ? 'starred-symbolic' : 'non-starred-symbolic',
             styleClass: styleClass + (pinned ? ' opsdeck-pinned' : ''),
             sensitive: pinned || !full,
             accessibleName: pinned ? 'Unpin item' : full ? 'Pin limit reached' : 'Pin item',
             onClick: () => this._source.togglePin(id),
         }));
-        row.add_child(button({
+        row.append(button({
             iconName: 'edit-delete-symbolic', styleClass: styleClass + ' opsdeck-button-danger',
             accessibleName: 'Remove from history', onClick: () => this._source.remove(id),
         }));

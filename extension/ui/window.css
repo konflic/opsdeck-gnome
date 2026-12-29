@@ -1,0 +1,48 @@
+/* SPDX-License-Identifier: MIT */
+.rail { background: alpha(@window_fg_color, 0.035); padding: 14px 10px; }
+.module { min-height: 34px; padding: 5px 10px; border-radius: 9px; }
+.module.selected { background: @accent_bg_color; color: @accent_fg_color; }
+.badge, .opsdeck-chip {
+  font-size: 0.85em;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 20px;
+  background: alpha(currentColor, 0.1);
+}
+.module.selected .badge { background: alpha(@accent_fg_color, 0.2); }
+.opsdeck-view { margin: 16px 18px; }
+.opsdeck-toolbar { margin-bottom: 4px; }
+.opsdeck-row, .opsdeck-usage {
+  border-radius: 12px;
+  background: @card_bg_color;
+  color: @card_fg_color;
+  box-shadow: 0 1px 3px alpha(black, 0.12);
+}
+.opsdeck-usage { padding: 13px 15px; }
+.opsdeck-row.checked { box-shadow: 0 0 0 1px alpha(@accent_color, 0.5); }
+.opsdeck-summary { font-weight: normal; padding: 11px 13px; border-radius: 12px; }
+.opsdeck-row-title, .opsdeck-port, .opsdeck-heading { font-weight: bold; }
+.opsdeck-heading { margin: 10px 0 3px; }
+.opsdeck-meta, .opsdeck-note { font-size: 0.91em; opacity: 0.73; }
+.opsdeck-port { min-width: 46px; }
+.opsdeck-details { padding: 12px 14px 14px; border-top: 1px solid alpha(currentColor, 0.1); }
+.opsdeck-detail-key { min-width: 94px; }
+.opsdeck-row-actions { margin-top: 6px; }
+.opsdeck-clip-row { padding: 6px 10px; }
+.opsdeck-button-icon-only { background: transparent; padding: 3px 6px; }
+.opsdeck-button-icon-only:hover { background: alpha(currentColor, 0.09); }
+.opsdeck-button-danger, .opsdeck-level-critical { color: @error_color; }
+.opsdeck-button-danger.opsdeck-armed { color: @destructive_fg_color; background: @destructive_bg_color; }
+.opsdeck-column.checked { color: @accent_color; background: alpha(@accent_bg_color, 0.16); }
+.opsdeck-col-pid { min-width: 62px; }
+.opsdeck-col-user { min-width: 80px; }
+.opsdeck-col-cpu { min-width: 62px; font-weight: bold; }
+.opsdeck-col-rss { min-width: 74px; }
+.opsdeck-column { padding: 4px 0; }
+.opsdeck-columns { margin: 0 37px 0 13px; }
+.opsdeck-pinned, .opsdeck-chip-in { color: @accent_color; }
+.opsdeck-state-running { color: @success_color; }
+.opsdeck-level-warn, .opsdeck-chip-out { color: @warning_color; }
+.opsdeck-level-critical progress { background: @error_bg_color; }
+.opsdeck-level-warn progress { background: @warning_bg_color; }
+.branch { min-width: 22px; min-height: 24px; padding: 2px; }

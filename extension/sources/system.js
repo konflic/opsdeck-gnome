@@ -6,7 +6,7 @@
 //
 // Cheap readings (CPU, memory, load, temperature, network counters) run on
 // every poll so the top-bar counter and history stay continuous. Expensive
-// ones (disks, GPU, battery) only run while the tab is open.
+// ones (disks and GPU) only run while the tab is open.
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
@@ -163,11 +163,11 @@ export class SystemSource {
         return t === null ? null : Math.round(t);
     }
 
-    /** Disks, GPUs and battery; the Hub only asks while the tab is open. */
+    /** The hub requests disk and GPU details only while System is open. */
     async fetchDetails() {
-        const [disks, gpus, battery] = await Promise.all([
-            this._disks(), this._gpuStats(), this._battery()]);
-        return {disks, gpus, battery};
+        const [disks, gpus] = await Promise.all([
+            this._disks(), this._gpuStats()]);
+        return {disks, gpus};
     }
 
     async _disks() {
@@ -232,22 +232,6 @@ export class SystemSource {
         return out;
     }
     /* eslint-enable no-await-in-loop */
-
-    async _battery() {
-        // Discovered once (sync sysfs listing); laptops don't grow batteries.
-        this._batteryDir ??= listDir('/sys/class/power_supply').find(n => /^BAT\d+$/.test(n)) ?? '';
-        const bat = this._batteryDir;
-        if (!bat)
-            return null;
-        const base = `/sys/class/power_supply/${bat}`;
-        const read = f => readText(`${base}/${f}`, this._scope.cancellable).then(v => v?.trim() ?? null);
-        const [capacity, status, powerNow, currentNow, voltageNow] = await Promise.all(
-            ['capacity', 'status', 'power_now', 'current_now', 'voltage_now'].map(read));
-        let watts = powerNow !== null ? Number(powerNow) / 1e6 : null;
-        if (watts === null && currentNow !== null && voltageNow !== null)
-            watts = (Number(currentNow) * Number(voltageNow)) / 1e12;
-        return {capacity: Number(capacity), status: status ?? 'Unknown', watts};
-    }
 
     gauge(data, settings) {
         const pref = settings.get_string('system-panel-metric');

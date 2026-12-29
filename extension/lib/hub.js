@@ -8,8 +8,8 @@
 //   count(data, settings)   → number          one of these two, for the top bar:
 //   gauge(data, settings)   → {value, unit, level} | null   (a % or °, not a count)
 //   watch(changed), unwatch()  optional, subscribe to changes instead of polling
-//   fetchDetails()          → details         optional, expensive, only while the
-//   detailsGapMs            number            source'sourceState tab is on screen
+//   fetchDetails(kind)      → details         optional, expensive, only while the
+//   detailsGapMs            number            source's tab is on screen
 //   displayKeys             string[]          settings that only need a re-render
 //
 // Events: 'loading' (sourceId) when a fetch starts, 'changed' (sourceId) when state[sourceId]
@@ -19,7 +19,7 @@ import {Emitter} from './emitter.js';
 import {CancelledError} from './scope.js';
 import {SourceError} from './source.js';
 
-export const SOURCE_IDS = ['system', 'cpu', 'ports', 'ssh', 'docker', 'clipboard'];
+export const SOURCE_IDS = ['system', 'cpu', 'ports', 'ssh', 'docker', 'apt', 'flatpak', 'clipboard'];
 
 // Errors after which old data would be misleading rather than useful.
 const CLEARS_DATA = new Set(['missing', 'daemon', 'permission']);
@@ -32,6 +32,8 @@ const DEFAULT_DETAILS_GAP_MS = 2500;
  * @property {any} data - last successful result (may coexist with an error)
  * @property {SourceError|null} error
  * @property {number} updatedAt - ms timestamp of last success
+ * @property {string|null} detailKind - selected subview, null for default details
+ * @property {SourceError|null} detailError
  * @property {any} details - last fetchDetails() result, or null
  */
 
@@ -55,7 +57,8 @@ export class Hub extends Emitter {
         /** @type {Record<string, SourceState>} */
         this.state = {};
         for (const sourceId of SOURCE_IDS) {
-            this.state[sourceId] = {enabled: false, loading: false, data: null, error: null, updatedAt: 0, details: null};
+            this.state[sourceId] = {enabled: false, loading: false, data: null, error: null, updatedAt: 0,
+                details: null, detailKind: null, detailError: null};
             this._generation[sourceId] = 0;
             this._details[sourceId] = {inflight: false, at: 0, generation: 0};
         }
@@ -148,7 +151,7 @@ export class Hub extends Emitter {
                 this._inflight[sourceId] = false;
                 sourceState.loading = false;
                 if (this._visible === sourceId && sourceState.data !== null)
-                    this._refreshDetails(sourceId);
+                    this._refreshDetails(sourceId, force && sourceState.detailKind !== null);
                 if (this._again[sourceId]) {
                     this._again[sourceId] = false;
                     this.refresh(sourceId, {force: true});
@@ -161,26 +164,50 @@ export class Hub extends Emitter {
         }
     }
 
-    async _refreshDetails(sourceId) {
+    // A previous request may still be sampling stats when the user switches
+    // lists. Invalidate its generation before starting the new request.
+    selectDetails(sourceId, kind) {
+        const state = this.state[sourceId];
+        if (state.detailKind === kind)
+            return;
+        const tracker = this._details[sourceId];
+        tracker.generation++;
+        tracker.inflight = false;
+        tracker.at = 0;
+        Object.assign(state, {detailKind: kind, details: null, detailError: null});
+        this.emit('changed', sourceId);
+        if (this._visible === sourceId)
+            this._refreshDetails(sourceId);
+    }
+
+    async _refreshDetails(sourceId, force = false) {
         const source = this.sources[sourceId];
         const sourceState = this.state[sourceId];
         const tracker = this._details[sourceId];
-        const gap = source.detailsGapMs ?? DEFAULT_DETAILS_GAP_MS;
-        if (!source.fetchDetails || !sourceState.enabled || tracker.inflight || Date.now() - tracker.at < gap || this._scope.disposed)
+        const gap = sourceState.detailKind ? 1500 : source.detailsGapMs ?? DEFAULT_DETAILS_GAP_MS;
+        if (!source.fetchDetails || !sourceState.enabled || tracker.inflight || this._scope.disposed || (!force && Date.now() - tracker.at < gap))
             return;
         const generation = ++tracker.generation;
         tracker.inflight = true;
         try {
-            const details = await source.fetchDetails();
+            const details = await source.fetchDetails(sourceState.detailKind);
             if (generation !== tracker.generation || this._scope.disposed || !sourceState.enabled)
                 return;
             sourceState.details = details;
+            sourceState.detailError = null;
             tracker.at = Date.now();
             this.emit('changed', sourceId);
         } catch (error) {
-            // Details are best-effort; keep the last good set.
-            if (!(error instanceof CancelledError) && !this._scope.disposed)
+            if (generation !== tracker.generation || error instanceof CancelledError || this._scope.disposed)
+                return;
+            if (sourceState.detailKind) {
+                sourceState.details = null;
+                sourceState.detailError = error;
+                this.emit('changed', sourceId);
+            } else {
+                // Optional stats are best-effort. Keep the last good set.
                 console.error(`[OpsDeck] ${sourceId} details failed: ${error.stack ?? error}`);
+            }
         } finally {
             if (generation === tracker.generation)
                 tracker.inflight = false;
@@ -206,7 +233,7 @@ export class Hub extends Emitter {
             this._again[sourceId] = false;
             Object.assign(this._details[sourceId], {inflight: false, at: 0});
             this._details[sourceId].generation++;
-            Object.assign(sourceState, {loading: false, data: null, error: null, updatedAt: 0, details: null});
+            Object.assign(sourceState, {loading: false, data: null, error: null, updatedAt: 0, details: null, detailError: null});
         }
         this.emit('enabled-changed', sourceId);
         this.emit('changed', sourceId);

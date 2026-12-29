@@ -26,7 +26,7 @@ export class PortsView extends SourceView {
 
         const hidden = entries.length - shown.length;
         if (hidden)
-            list.add_child(label(`${hidden} hidden by range/UDP settings`, 'opsdeck-note'));
+            list.append(label(`${hidden} hidden by range/UDP settings`, 'opsdeck-note'));
 
         this.renderFiltered(list, this._visible, e => this._row(e), {
             maxRows: MAX_ROWS,
@@ -36,34 +36,34 @@ export class PortsView extends SourceView {
     }
 
     _row(e) {
-        const row = hbox({x_expand: true});
-        row.add_child(label(`${e.port}`, 'opsdeck-port'));
+        const row = hbox({hexpand: true});
+        row.append(label(`${e.port}`, 'opsdeck-port'));
 
-        const info = vbox({x_expand: true, style_class: 'opsdeck-row-info'});
+        const info = vbox({hexpand: true, css_classes: ['opsdeck-row-info']});
         const proc = e.processes[0];
         const container = this._container(e);
         const title = hbox();
         if (container) {
-            title.add_child(label(container.name, 'opsdeck-row-title'));
-            title.add_child(chip('docker', 'in'));
+            title.append(label(container.name, 'opsdeck-row-title'));
+            title.append(chip('docker', 'in'));
         } else {
             // ss only reveals processes we may inspect; others belong to root/system users.
-            title.add_child(label(proc ? proc.name : 'system process',
+            title.append(label(proc ? proc.name : 'system process',
                 proc ? 'opsdeck-row-title' : 'opsdeck-row-title opsdeck-dim'));
         }
-        title.add_child(chip(e.proto.toUpperCase()));
+        title.append(chip(e.proto.toUpperCase()));
         if (e.localOnly)
-            title.add_child(chip('local', 'muted'));
+            title.append(chip('local', 'muted'));
         if (proc?.name === 'ssh')
-            title.add_child(chip('tunnel', 'out'));
-        info.add_child(title);
+            title.append(chip('tunnel', 'out'));
+        info.append(title);
         const pids = e.processes.map(p => p.pid).join(', ');
-        info.add_child(label([
+        info.append(label([
             container && `→ container port ${container.containerPort}`,
             pids && `PID ${pids}`,
             e.hosts.join(' '),
         ].filter(Boolean).join(' · '), 'opsdeck-meta'));
-        row.add_child(info);
+        row.append(info);
 
         const id = `${e.proto.toUpperCase()} ${e.port}`;
         return this.expandable(id, id, row, (details, actions) => {
@@ -72,12 +72,12 @@ export class PortsView extends SourceView {
             this.detail(details, 'Processes', e.processes.map(p => `${p.name} (PID ${p.pid})`).join(', ') || 'Unknown');
             if (container)
                 this.detail(details, 'Docker', `${container.name} → ${container.containerPort}/${e.proto}`);
-            actions.add_child(copyButton(() => String(e.port), `Copy port ${e.port}`, 'Copy port'));
-            actions.add_child(copyButton(() => describePort(e), `Copy port ${e.port} details`, 'Copy details'));
+            actions.append(copyButton(() => String(e.port), `Copy port ${e.port}`, 'Copy port'));
+            actions.append(copyButton(() => describePort(e), `Copy port ${e.port} details`, 'Copy details'));
             if (e.proto === 'tcp')
-                actions.add_child(this.openUrlButton(`http://localhost:${e.port}`, `Open localhost:${e.port} in browser`));
+                actions.append(this.openUrlButton(`http://localhost:${e.port}`, `Open localhost:${e.port} in browser`));
             if (e.processes.length === 1 && proc.own) {
-                actions.add_child(this.actionButton({
+                actions.append(this.actionButton({
                     key: `ports:kill:${proc.pid}`, text: 'Kill', confirmText: 'Kill?',
                     variant: 'danger', accessibleName: `Kill ${proc.name} (PID ${proc.pid})`,
                     run: () => this.ctx.hub.sources.ports.kill(proc),

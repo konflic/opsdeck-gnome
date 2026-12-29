@@ -17,11 +17,13 @@ import {Scope} from '../extension/lib/scope.js';
 import {Hub, SOURCE_IDS} from '../extension/lib/hub.js';
 import {cpuPercent, describeCmdline, formatBytes, formatRate, netRates, parseLoadavg, parseMeminfo, parseMounts, parseNetDev,
     parseNvidiaSmi, parseProcStat, parseTop, parseTopMem, parseUptime, pickCpuTemp} from '../extension/lib/procfs.js';
-import {dragExtent, fitSize} from '../extension/lib/size.js';
-import {processRows, sortedProcesses} from '../extension/sources/cpu.js';
+import {treeRows} from '../extension/lib/tree.js';
+import {packageForest} from '../extension/sources/apt.js';
+import {processRows, processTree, sortedProcesses} from '../extension/sources/cpu.js';
+import {parseFlatpaks, purgeArgs} from '../extension/sources/flatpak.js';
 import {describePort, matchesPort, parseListening, visiblePorts} from '../extension/sources/ports.js';
 import {matchesSession, parseEstablished, parseSshArgs, parseWho} from '../extension/sources/ssh.js';
-import {classifyDockerError, hostPortIndex, parseContainers, parseLabels, parsePublished, parseStats,
+import {classifyDockerError, hostPortIndex, parseContainers, parseImages, parseLabels, parsePublished, parseStats, parseVolumes,
     publishedPorts} from '../extension/sources/docker.js';
 import {SystemSource} from '../extension/sources/system.js';
 
@@ -49,20 +51,72 @@ function eq(actual, expected, what = '') {
 }
 
 // ── lib ───────────────────────────────────────────────────────────────────
-test('the deck provides the six local modules', () => {
-    eq(SOURCE_IDS, ['system', 'cpu', 'ports', 'ssh', 'docker', 'clipboard']);
+test('the deck provides the eight local modules', () => {
+    eq(SOURCE_IDS, ['system', 'cpu', 'ports', 'ssh', 'docker', 'apt', 'flatpak', 'clipboard']);
 });
 
-test('popup fits scaled monitors and clamps at both size limits', () => {
-    eq(fitSize([40, 100], {width: 1920, height: 1080}, 1), [530, 320]);
-    eq(fitSize([900, 650], {width: 1600, height: 1000}, 2), [752, 452]);
-    eq(fitSize([580, 520], {width: 500, height: 340}, 1), [452, 292]);
+test('APT shows a shared package once and preserves every dependency link', () => {
+    const packages = packageForest([
+        {key: 'a', auto: false, dependencies: ['lib', 'b']},
+        {key: 'b', auto: false, dependencies: ['lib']},
+        {key: 'lib', auto: true, dependencies: ['dep:i386']},
+        {key: 'dep:i386', auto: true, dependencies: []},
+    ]);
+    eq(packages.map(p => p.parent), [null, null, 'a', 'lib']);
+    eq(packages[2].requiredBy, ['a', 'b']);
+    const search = treeRows(packages, p => p.key, p => p.key === 'dep:i386', new Set(['a']));
+    eq(search.map(p => [p.key, p.depth]), [['a', 0], ['lib', 1], ['dep:i386', 2]]);
 });
 
-test('popup follows drag from a centered or edge-constrained anchor', () => {
-    eq(dragExtent(580, 50, 180), 630);
-    eq(dragExtent(580, 50, 800), 680);
-    eq(dragExtent(580, 50, 300), 640);
+test('APT includes disconnected automatic dependency cycles and missing references', () => {
+    const packages = packageForest([
+        {key: 'a', auto: true, dependencies: ['b']},
+        {key: 'b', auto: true, dependencies: ['a']},
+        {key: 'c', auto: true, dependencies: ['missing']},
+    ]);
+    eq(treeRows(packages, p => p.key, null, new Set()).map(p => [p.key, p.depth]),
+        [['a', 0], ['b', 1], ['c', 0]]);
+});
+
+test('process tree sorts siblings, handles missing parents and reveals matching descendants', () => {
+    const data = [[4, 2, 15], [1, 0, 0], [3, 1, 20], [2, 1, 5], [8, 7, 1]]
+        .map(([pid, parent, cpu]) => ({pid, parent, cpu, command: `task${pid}`, key: String(pid)}));
+    const tree = (query, collapsed) => processTree(data, query, 'cpu-desc', new Set(collapsed))
+        .map(p => [p.pid, p.depth]);
+    eq(tree('', []), [[8, 0], [1, 0], [3, 1], [2, 1], [4, 2]]);
+    eq(tree('', ['1']), [[8, 0], [1, 0]]);
+    eq(tree('task4', ['1']), [[1, 0], [2, 1], [4, 2]]);
+    eq(tree('missing', []), []);
+    data.push({pid: 7, parent: 8, key: '7', cpu: 5});
+    eq(new Set(tree('', []).map(([pid]) => pid)).size, data.length);
+});
+
+test('Flatpak handles blank fields and selects a single fully qualified app', () => {
+    const [app] = parseFlatpaks('org.example.App\tx86_64\tstable\tsystem\tflathub\tExample\t\t32 MB\torg.example.Sdk\n');
+    eq([app.version, app.size], ['', '32 MB']);
+    eq(purgeArgs(app), ['uninstall', '--system', '--app', '--delete-data', '--noninteractive', '--assumeyes',
+        'app/org.example.App/x86_64/stable']);
+    eq(purgeArgs({...app, installation: 'work'})[1], '--installation=work');
+    for (const bad of [{id: ''}, {id: '--all'}, {arch: '*'}, {branch: undefined},
+        {branch: '../stable'}, {installation: '-y'}])
+        eq(purgeArgs({...app, ...bad}), null);
+});
+
+test('Docker images preserve tagged, untagged and digest references', () => {
+    const rows = parseImages([
+        {ID: 'sha256:0123456789abcdef', Repository: 'localhost:5000/api', Tag: 'prod', Digest: '<none>'},
+        {ID: '123', Repository: '<none>', Tag: '<none>', Digest: '<none>'},
+        {ID: '456', Repository: 'repo', Tag: '<none>', Digest: 'sha256:abcdef'},
+    ].map(o => JSON.stringify(o)).join('\n'));
+    eq(rows.map(i => [i.ref, i.shortId]), [['localhost:5000/api:prod', '0123456789ab'], ['', '123'],
+        ['repo@sha256:abcdef', '456']]);
+});
+
+test('Docker volumes retain scope, driver and Compose project without arbitrary labels', () => {
+    const rows = parseVolumes('diagnostic\nnull\n' + JSON.stringify({Name: 'shop_db', Driver: 'local',
+        Scope: 'local', Labels: 'com.docker.compose.project=shop,extra=private'}));
+    eq(rows, [{name: 'shop_db', driver: 'local', scope: 'local', project: 'shop'}]);
+    eq(parseVolumes(''), []);
 });
 
 test('CPU keeps idle and multiword tasks, matches current samples and falls back to lifetime usage', () => {
@@ -560,6 +614,29 @@ async function asyncTests() {
         });
         hub.destroy();
         hubScope.dispose();
+    }
+
+    {
+        const sc = new Scope();
+        const gate = deferred();
+        const sources = makeSources({fetch: async () => []});
+        sources.docker = {fetch: async () => [], count: () => 0,
+            fetchDetails: async kind => kind === 'images' ? gate.p : [kind]};
+        const hub = new Hub(fakeSettings({'enable-docker': true}), sc, sources);
+        hub.start();
+        await tick();
+        hub.setVisible('docker');
+        hub.selectDetails('docker', 'images');
+        hub.selectDetails('docker', 'volumes');
+        await tick();
+        gate.resolve(['old image']);
+        await tick();
+        test('slow Docker image results cannot overwrite volumes or alter running count', () => {
+            eq(hub.state.docker.details, ['volumes']);
+            eq(hub.display('docker').value, 0);
+        });
+        hub.destroy();
+        sc.dispose();
     }
 
     // ── hub.display(): one model for counts and gauges ─────────────────────

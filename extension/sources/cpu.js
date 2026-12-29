@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import {treeRows} from '../lib/tree.js';
 import {matchesQuery} from '../lib/format.js';
 import {signalBlocker, signalLadder} from '../lib/process.js';
 import {parseTop} from '../lib/procfs.js';
@@ -39,6 +40,11 @@ export function sortedProcesses(rows, query, sort) {
                 ? a[field].localeCompare(b[field]) : a[field] - b[field];
             return sign * diff || a.pid - b.pid;
         });
+}
+
+export function processTree(data, query, sort, collapsed) {
+    const matches = query.trim() ? p => matchesQuery(query, p.pid, p.user, p.command) : null;
+    return treeRows(sortedProcesses(data, '', sort), p => p.pid, matches, collapsed);
 }
 
 export class CpuSource {

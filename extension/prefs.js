@@ -8,7 +8,7 @@ import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/ex
 
 const MODULES = [
     {id: 'system', title: 'System', icon: 'system',
-        subtitle: 'CPU, memory, disks, network, temperature, GPU and battery of this machine.'},
+        subtitle: 'CPU, memory, disks, network, temperature and GPU of this machine.'},
     {id: 'cpu', title: 'CPU', icon: 'cpu',
         subtitle: 'Search and sort all visible processes. Samples run while the CPU tab is open.'},
     {id: 'ports', title: 'Listening Ports', icon: 'ports',
@@ -16,7 +16,11 @@ const MODULES = [
     {id: 'ssh', title: 'SSH Sessions', icon: 'ssh',
         subtitle: 'Incoming logins (who) and outgoing ssh clients (ss).'},
     {id: 'docker', title: 'Docker', icon: 'docker',
-        subtitle: 'Containers via the docker CLI: start, stop, restart, shell.'},
+        subtitle: 'Containers, images and volumes in the active Docker context.'},
+    {id: 'apt', title: 'APT', icon: 'apt',
+        subtitle: 'Installed packages, dependencies and reverse dependencies.'},
+    {id: 'flatpak', title: 'Flatpak', icon: 'flatpak',
+        subtitle: 'Browse installed apps and purge individual installations with confirmation.'},
     {id: 'clipboard', title: 'Clipboard', icon: 'clipboard',
         subtitle: 'Keep new plain text copies in memory until disabled or the session ends. Unmarked passwords may be saved. Pause before copying secrets.'},
 ];
@@ -46,8 +50,8 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
         page.add(panel);
         panel.add(this._switch(settings, 'show-panel-counters', 'Show counters'));
         for (const m of MODULES) {
-            if (m.id === 'cpu')
-                continue; // Process count is only sampled while the tab is visible.
+            if (['cpu', 'apt', 'flatpak'].includes(m.id))
+                continue; // Sampled only when visible.
             const row = this._switch(settings, `show-${m.id}-counter`, m.title);
             settings.bind('show-panel-counters', row, 'sensitive', Gio.SettingsBindFlags.GET);
             panel.add(row);

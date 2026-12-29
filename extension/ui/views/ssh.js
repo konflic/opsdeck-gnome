@@ -42,35 +42,35 @@ export class SshView extends SourceView {
         if (tunnels.length) {
             this.heading(list, `Tunnels · ${tunnels.length}`);
             for (const {f, s} of tunnels)
-                list.add_child(this._tunnelRow(f, s));
+                list.append(this._tunnelRow(f, s));
         }
         if (inc.length) {
             this.heading(list, `Incoming · ${inc.length}`);
             for (const s of inc)
-                list.add_child(this._row(s, `${s.user}@${s.from}`, `${s.tty} · since ${s.since}`));
+                list.append(this._row(s, `${s.user}@${s.from}`, `${s.tty} · since ${s.since}`));
         }
         if (out.length) {
             this.heading(list, `Outgoing · ${out.length}`);
             for (const s of out) {
                 const peer = formatEndpoint(s.host, s.port);
                 const fw = s.forwards.length ? ` · ${s.forwards.length} tunnel${s.forwards.length > 1 ? 's' : ''}` : '';
-                list.add_child(this._row(s, s.target, `${peer} · PID ${s.pid}${fw}`));
+                list.append(this._row(s, s.target, `${peer} · PID ${s.pid}${fw}`));
             }
         }
     }
 
     _tunnelRow(f, session) {
-        const row = hbox({x_expand: true});
+        const row = hbox({hexpand: true});
         const [kind, variant] = FORWARD_KIND[f.type];
-        row.add_child(chip(kind, variant));
+        row.append(chip(kind, variant));
 
-        const info = vbox({x_expand: true, style_class: 'opsdeck-row-info'});
+        const info = vbox({hexpand: true, css_classes: ['opsdeck-row-info']});
         // Short listen address as the title; where it leads on the second line.
         const title = f.type === 'R' ? `remote :${f.listen}` : listenAddress(f.listen);
         const to = f.type === 'D' ? 'SOCKS proxy' : `→ ${f.to ?? 'SOCKS proxy'}`;
-        info.add_child(label(title, 'opsdeck-row-title'));
-        info.add_child(label(`${to} · via ${session.target}`, 'opsdeck-meta'));
-        row.add_child(info);
+        info.append(label(title, 'opsdeck-row-title'));
+        info.append(label(`${to} · via ${session.target}`, 'opsdeck-meta'));
+        row.append(info);
 
         const key = `${session.pid}/${f.type}/${f.listen}/${f.to}`;
         return this.expandable(key, title, row, (details, actions) => {
@@ -79,22 +79,22 @@ export class SshView extends SourceView {
             this.detail(details, 'Via', `${session.target} · PID ${session.pid}`);
             if (session.own)
                 this.detail(details, 'End', 'Closes this SSH session and all its tunnels.');
-            actions.add_child(copyButton(() => describeForward(f, session.target), 'Copy tunnel details', 'Copy details'));
-            actions.add_child(copyButton(() => f.listen, 'Copy listen address', 'Copy listen'));
+            actions.append(copyButton(() => describeForward(f, session.target), 'Copy tunnel details', 'Copy details'));
+            actions.append(copyButton(() => f.listen, 'Copy listen address', 'Copy listen'));
             const localPort = f.type === 'L' ? f.listen.match(/(\d+)$/)?.[1] : null;
             if (localPort)
-                actions.add_child(this.openUrlButton(`http://localhost:${localPort}`, `Open localhost:${localPort} in browser`));
-            actions.add_child(this._endButton(session, `${session.target} (closes its tunnels)`));
+                actions.append(this.openUrlButton(`http://localhost:${localPort}`, `Open localhost:${localPort} in browser`));
+            actions.append(this._endButton(session, `${session.target} (closes its tunnels)`));
         });
     }
 
     _row(session, title, meta) {
-        const row = hbox({x_expand: true});
-        row.add_child(chip(session.direction === 'in' ? 'IN' : 'OUT', session.direction === 'in' ? 'in' : 'out'));
-        const info = vbox({x_expand: true, style_class: 'opsdeck-row-info'});
-        info.add_child(label(title, 'opsdeck-row-title'));
-        info.add_child(label(meta, 'opsdeck-meta'));
-        row.add_child(info);
+        const row = hbox({hexpand: true});
+        row.append(chip(session.direction === 'in' ? 'IN' : 'OUT', session.direction === 'in' ? 'in' : 'out'));
+        const info = vbox({hexpand: true, css_classes: ['opsdeck-row-info']});
+        info.append(label(title, 'opsdeck-row-title'));
+        info.append(label(meta, 'opsdeck-meta'));
+        row.append(info);
         const incoming = session.direction === 'in';
         const key = incoming ? `${title}/${session.tty}/${session.since}` : `${title}/${session.pid}`;
         return this.expandable(key, title, row, (details, actions) => {
@@ -111,9 +111,9 @@ export class SshView extends SourceView {
                 for (const f of session.forwards)
                     this.detail(details, FORWARD_KIND[f.type][0], `${f.listen} → ${f.to ?? 'SOCKS proxy'}`);
             }
-            actions.add_child(copyButton(() => session.from ?? session.host, 'Copy host', 'Copy host'));
-            actions.add_child(copyButton(() => title, 'Copy SSH target', 'Copy target'));
-            actions.add_child(this._endButton(session, title));
+            actions.append(copyButton(() => session.from ?? session.host, 'Copy host', 'Copy host'));
+            actions.append(copyButton(() => title, 'Copy SSH target', 'Copy target'));
+            actions.append(this._endButton(session, title));
         });
     }
 

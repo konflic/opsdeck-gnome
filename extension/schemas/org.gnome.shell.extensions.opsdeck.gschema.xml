@@ -77,6 +77,32 @@
       <summary>Docker refresh interval in seconds</summary>
     </key>
 
+    <key name="enable-apt" type="b">
+      <default>true</default>
+      <summary>Show installed APT packages</summary>
+    </key>
+    <key name="refresh-interval-apt" type="i">
+      <range min="30" max="3600"/>
+      <default>300</default>
+      <summary>APT refresh interval in seconds</summary>
+    </key>
+    <key name="apt-tree" type="b">
+      <default>true</default>
+      <summary>Show APT dependencies as a tree</summary>
+    </key>
+    <key name="enable-flatpak" type="b">
+      <default>true</default>
+      <summary>Show installed Flatpak apps</summary>
+    </key>
+    <key name="refresh-interval-flatpak" type="i">
+      <range min="5" max="600"/>
+      <default>30</default>
+      <summary>Flatpak refresh interval in seconds</summary>
+    </key>
+    <key name="window-maximized" type="b">
+      <default>false</default>
+    </key>
+
     <!-- Clipboard history is opt-in. No clipboard contents go into settings. -->
     <key name="enable-clipboard" type="b">
       <default>false</default>
@@ -112,6 +138,10 @@
       <range min="1" max="60"/>
       <default>3</default>
       <summary>Process sampling interval while the CPU tab is open</summary>
+    </key>
+    <key name="cpu-tree" type="b">
+      <default>true</default>
+      <summary>Group child processes under their parents</summary>
     </key>
     <key name="cpu-sort" type="s">
       <choices>
@@ -160,8 +190,8 @@
 
     <!-- UI state -->
     <key name="popup-size" type="(ii)">
-      <default>(580, 520)</default>
-      <summary>Popup width and height in logical pixels</summary>
+      <default>(840, 620)</default>
+      <summary>Window width and height in logical pixels</summary>
     </key>
     <key name="prefs-default-width" type="i">
       <default>640</default>

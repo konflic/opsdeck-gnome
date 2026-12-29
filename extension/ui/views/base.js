@@ -5,9 +5,9 @@
 // box is never interrupted by background refreshes.
 
 import Pango from 'gi://Pango';
-import St from 'gi://St';
+import Gtk from 'gi://Gtk?version=4.0';
 
-import {banner, button, emptyState, hbox, label, vbox} from '../widgets.js';
+import {banner, button, clear, emptyState, hbox, label, vbox} from '../widgets.js';
 import {openUri} from '../../lib/subprocess.js';
 
 const ERROR_ICONS = {
@@ -26,7 +26,6 @@ const ERROR_ICONS = {
  *             opts?: {refresh?: boolean}) => void} runAction
  * @property {() => void} openPreferences
  * @property {() => void} scrollTop
- * @property {() => void} closeMenu
  */
 
 export class SourceView {
@@ -40,24 +39,22 @@ export class SourceView {
         this.ctx = ctx;
         this.id = id;
         this._expanded = new Set();
-        this.actor = vbox({style_class: 'opsdeck-view', x_expand: true});
+        this.actor = vbox({css_classes: ['opsdeck-view'], hexpand: true});
 
-        this._toolbar = hbox({style_class: 'opsdeck-toolbar', x_expand: true, visible: false});
+        this._toolbar = hbox({css_classes: ['opsdeck-toolbar'], hexpand: true, visible: false});
         if (searchHint) {
-            this._entry = new St.Entry({
-                style_class: 'opsdeck-search',
-                hint_text: searchHint,
-                can_focus: true,
-                x_expand: true,
-                primary_icon: new St.Icon({icon_name: 'edit-find-symbolic', style_class: 'opsdeck-search-icon'}),
+            this._entry = new Gtk.Entry({placeholder_text: searchHint, hexpand: true,
+                primary_icon_name: 'edit-find-symbolic'});
+            this._entry.connect('changed', () => {
+                this.ctx.scrollTop();
+                this.render();
             });
-            this._entry.clutter_text.connect('text-changed', () => this.render());
-            this._toolbar.add_child(this._entry);
+            this._toolbar.append(this._entry);
         }
-        this.actor.add_child(this._toolbar);
+        this.actor.append(this._toolbar);
 
-        this._list = vbox({style_class: 'opsdeck-list', x_expand: true});
-        this.actor.add_child(this._list);
+        this._list = vbox({css_classes: ['opsdeck-list'], hexpand: true});
+        this.actor.append(this._list);
     }
 
     get query() {
@@ -66,16 +63,16 @@ export class SourceView {
 
     /** Add a button to the right of the search entry. */
     addToolbarButton(widget) {
-        this._toolbar.add_child(widget);
+        this._toolbar.append(widget);
     }
 
     render() {
         const s = this.ctx.hub.state[this.id];
-        this._list.destroy_all_children();
+        clear(this._list);
 
         if (!s.enabled) {
             this._toolbar.visible = false;
-            this._list.add_child(emptyState({
+            this._list.append(emptyState({
                 iconName: 'action-unavailable-symbolic',
                 title: 'Module disabled',
                 actionLabel: 'Open Settings',
@@ -87,21 +84,21 @@ export class SourceView {
         if (s.data === null) {
             this._toolbar.visible = false;
             if (s.error) {
-                this._list.add_child(emptyState({
+                this._list.append(emptyState({
                     iconName: ERROR_ICONS[s.error.kind] ?? 'dialog-error-symbolic',
                     title: s.error.message,
                     hint: s.error.hint,
                     variant: 'error',
                 }));
             } else {
-                this._list.add_child(emptyState({iconName: 'content-loading-symbolic', title: 'Loading…'}));
+                this._list.append(emptyState({iconName: 'content-loading-symbolic', title: 'Loading…'}));
             }
             return;
         }
 
         this._toolbar.visible = this.showToolbar(s.data);
         if (s.error)
-            this._list.add_child(banner(`${s.error.message}. Showing last known data.`));
+            this._list.append(banner(`${s.error.message}. Showing last known data.`));
         this.build(this._list, s.data);
     }
 
@@ -117,30 +114,37 @@ export class SourceView {
 
     // Keep disclosure state across polls. Actions are siblings of the
     // summary button, so opening a row can never trigger a row action.
-    expandable(key, title, summary, populate) {
-        const row = vbox({style_class: 'opsdeck-row opsdeck-expandable', x_expand: true});
-        const arrow = new St.Icon({style_class: 'opsdeck-disclosure'});
-        summary.add_style_class_name('opsdeck-summary-line');
-        summary.add_child(arrow);
-        const toggle = new St.Button({child: summary, style_class: 'opsdeck-summary',
-            x_expand: true, can_focus: true});
-        row.add_child(toggle);
+    expandable(key, title, summary, populate, prefix = null) {
+        const row = vbox({css_classes: ['opsdeck-row', 'opsdeck-expandable'], hexpand: true});
+        const arrow = new Gtk.Image();
+        summary.add_css_class('opsdeck-summary-line');
+        summary.append(arrow);
+        const toggle = new Gtk.Button({child: summary, css_classes: ['flat', 'opsdeck-summary'], hexpand: true});
+        if (prefix) {
+            const header = hbox({spacing: 0});
+            header.append(prefix);
+            header.append(toggle);
+            row.append(header);
+        } else {
+            row.append(toggle);
+        }
         let details;
         const sync = () => {
             const open = this._expanded.has(key);
             arrow.icon_name = open ? 'pan-down-symbolic' : 'pan-end-symbolic';
-            toggle.accessible_name = `${open ? 'Collapse' : 'Expand'} ${title}`;
+            toggle.tooltip_text = `${open ? 'Collapse' : 'Expand'} ${title}`;
             if (open) {
-                details = vbox({style_class: 'opsdeck-details', x_expand: true});
-                const actions = hbox({style_class: 'opsdeck-row-actions'});
+                details = vbox({css_classes: ['opsdeck-details'], hexpand: true});
+                const actions = hbox({css_classes: ['opsdeck-row-actions']});
                 populate(details, actions);
-                details.add_child(actions);
-                row.add_child(details);
-                row.add_style_pseudo_class('checked');
+                details.append(actions);
+                row.append(details);
+                row.add_css_class('checked');
             } else {
-                details?.destroy();
+                if (details)
+                    row.remove(details);
                 details = null;
-                row.remove_style_pseudo_class('checked');
+                row.remove_css_class('checked');
             }
         };
         toggle.connect('clicked', () => {
@@ -155,14 +159,14 @@ export class SourceView {
     detail(box, caption, value) {
         if (!value)
             return;
-        const line = hbox({x_expand: true});
-        line.add_child(label(caption, 'opsdeck-meta opsdeck-detail-key'));
-        const text = label(value, 'opsdeck-detail-value', {x_expand: true});
-        text.clutter_text.line_wrap = true;
-        text.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
-        text.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
-        line.add_child(text);
-        box.add_child(line);
+        const line = hbox({hexpand: true});
+        line.append(label(caption, 'opsdeck-meta opsdeck-detail-key'));
+        const text = label(value, 'opsdeck-detail-value', {hexpand: true});
+        text.wrap = true;
+        text.wrap_mode = Pango.WrapMode.WORD_CHAR;
+        text.ellipsize = Pango.EllipsizeMode.NONE;
+        line.append(text);
+        box.append(line);
     }
 
     /**
@@ -196,8 +200,6 @@ export class SourceView {
             onClick: () => {
                 if (confirmText && !this.ctx.confirm.confirm(key))
                     return;
-                if (opensWindow)
-                    this.ctx.closeMenu();
                 this.ctx.runAction(this.id, key, run, {refresh: !opensWindow});
             },
         });
@@ -220,27 +222,19 @@ export class SourceView {
             return;
         }
         for (const item of items.slice(0, maxRows))
-            list.add_child(rowFn(item));
+            list.append(rowFn(item));
         if (items.length > maxRows)
-            list.add_child(label(`… ${items.length - maxRows} more, refine the filter`, 'opsdeck-note'));
+            list.append(label(`… ${items.length - maxRows} more, refine the filter`, 'opsdeck-note'));
     }
 
     /** "Nothing matches …" while searching, otherwise the given empty state. */
     emptyResult(list, iconName, title, hint = '') {
         const q = this.query.trim();
-        list.add_child(emptyState({iconName, title: q ? `Nothing matches “${q}”` : title, hint: q ? '' : hint}));
+        list.append(emptyState({iconName, title: q ? `Nothing matches “${q}”` : title, hint: q ? '' : hint}));
     }
 
     /** Section heading inside a list. */
     heading(list, text) {
-        list.add_child(new St.Label({text, style_class: 'opsdeck-heading'}));
-    }
-
-    collapseAll() {
-        this._expanded.clear();
-    }
-
-    destroy() {
-        this.actor.destroy();
+        list.append(label(text, 'opsdeck-heading'));
     }
 }
