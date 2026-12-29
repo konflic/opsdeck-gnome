@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: MIT
 //
 // OpsDeck: local system metrics, listening ports, SSH sessions, Docker
-// containers and Claude plan usage in one GNOME Shell top-bar menu.
+// containers in one GNOME Shell top-bar menu.
 //
 //   sources/*  fetch + parse + actions (no UI, unit tested under gjs)
 //   lib/hub    polling, per-source state, settings reactions
 //   ui/*       indicator counters and the dropdown deck
 //
 // Every async resource hangs off a single Scope that disable() disposes first,
-// so no timer, subprocess or HTTP callback outlives the extension.
+// so no timer or subprocess outlives the extension.
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {Hub} from './lib/hub.js';
 import {Scope} from './lib/scope.js';
-import {ClaudeSource} from './sources/claude.js';
 import {DockerSource} from './sources/docker.js';
 import {PortsSource} from './sources/ports.js';
 import {SshSource} from './sources/ssh.js';
@@ -27,7 +26,6 @@ export default class OpsDeckExtension extends Extension {
         this._settings = this.getSettings();
         this._scope = new Scope();
         this._sources = {
-            claude: new ClaudeSource(this._scope),
             system: new SystemSource(this._scope),
             ports: new PortsSource(this._scope),
             ssh: new SshSource(this._scope),

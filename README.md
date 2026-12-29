@@ -2,12 +2,10 @@
 
 A top-bar menu for your dev machine on GNOME Shell 46 and 50.
 
-This branch adds GNOME 46 compatibility to [OpsDeck 1.1.0 by Nasif Naseef](https://github.com/nasif-naseef/opsdeck).
+This four-module edition adds GNOME 46 compatibility to [OpsDeck 1.1.0 by Nasif Naseef](https://github.com/nasif-naseef/opsdeck).
 
 ![OpsDeck: System, Ports and Docker tabs](docs/screenshots/overview.png)
 
-
-- **Claude** (off by default, enable in Settings): plan usage (5-hour and weekly limits) for the account Claude Code is signed in with. The token in `~/.claude/.credentials.json` is only ever read, never refreshed or written, and is sent only to `api.anthropic.com`.
 - **System**: this machine's CPU (with history and a per-core strip), memory and swap, temperature, GPUs, network rates, disks, battery and top processes. It covers what Termix's Host Metrics plugin shows, read locally from `/proc` and `/sys`. Disks, GPU, battery and processes are only read while the tab is open. A sleeping NVIDIA dGPU is never woken by polling. The top bar can show CPU %, memory % or CPU temperature.
 - **Ports**: listening TCP sockets (UDP is optional) with process and PID. Actions: kill (TERM, then KILL), copy, and open in the browser.
 - **SSH**: incoming logins (`who`) and outgoing `ssh` clients (`ss` plus `/proc`). You can end your own sessions. A **Tunnels** section lists the port forwards your ssh clients hold open (`-L`, `-R`, `-D` and `-o …Forward`), with open-in-browser and copy.
@@ -16,6 +14,8 @@ This branch adds GNOME 46 compatibility to [OpsDeck 1.1.0 by Nasif Naseef](https
 In the Ports tab, ports published by Docker show the container that owns them, and ports held by an `ssh` client are tagged as tunnels.
 
 Destructive actions need a second click to confirm. Kill is only offered for your own processes, and never for desktop-session processes (gnome-shell, Xwayland, pipewire, …). Each module can be toggled, has its own refresh interval and its own top-bar counter.
+
+The extension reads local system information and uses your active Docker context. A remote Docker context connects to its configured host. The extension includes no account integrations or HTTP client.
 
 ## Install
 
@@ -44,7 +44,7 @@ The smoke test runs on a private D-Bus session with a temporary HOME. It never t
 extension/
   extension.js      lifecycle; one Scope cancels all I/O and timers on disable
   lib/              scope, subprocess, hub (polling and state), parsers
-  sources/          ports, ssh, docker, claude: fetch, parse, actions (no UI)
+  sources/          ports, ssh, docker, system: fetch, parse, actions (no UI)
   ui/               indicator, deck (dropdown), views/*
   prefs.js          Adwaita preferences
 tests/              gjs unit tests and fixtures

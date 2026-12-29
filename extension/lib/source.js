@@ -6,7 +6,7 @@
  */
 export class SourceError extends Error {
     /**
-     * @param {string} kind - e.g. 'missing', 'daemon', 'permission', 'signed-out'
+     * @param {string} kind - e.g. 'missing', 'daemon', 'permission'
      * @param {string} message - short, user-facing
      * @param {string} [hint] - optional next step for the user
      */

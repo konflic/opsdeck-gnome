@@ -18,10 +18,10 @@ import {Emitter} from './emitter.js';
 import {CancelledError} from './scope.js';
 import {SourceError} from './source.js';
 
-export const SOURCE_IDS = ['claude', 'system', 'ports', 'ssh', 'docker'];
+export const SOURCE_IDS = ['system', 'ports', 'ssh', 'docker'];
 
 // Errors after which old data would be misleading rather than useful.
-const CLEARS_DATA = new Set(['missing', 'daemon', 'permission', 'signed-out']);
+const CLEARS_DATA = new Set(['missing', 'daemon', 'permission']);
 const DEFAULT_DETAILS_GAP_MS = 2500;
 
 /**

@@ -30,8 +30,6 @@ export OPSDECK_UUID="$UUID" OPSDECK_SHOTS="$SANDBOX/raw" LOG="$SANDBOX/shell.log
 dbus-run-session -- bash -euo pipefail -c '
     gsettings set org.gnome.shell disable-user-extensions false
     gsettings set org.gnome.shell enabled-extensions "[\"$OPSDECK_UUID\", \"$DRIVER\"]"
-    gsettings --schemadir "$XDG_DATA_HOME/gnome-shell/extensions/$OPSDECK_UUID/schemas" \
-        set org.gnome.shell.extensions.opsdeck enable-claude true
     gnome-shell --headless --wayland --no-x11 --virtual-monitor 1600x1000 >"$LOG" 2>&1 &
     SHELL_PID=$!
     for _ in $(seq 120); do
@@ -54,9 +52,9 @@ const crop = (name, x = 1000, y = 0, w = 600, h = 566) => {
     c.savev(\`\${out}/\${name}.png\`, 'png', [], []);
     return c;
 };
-const tabs = ['claude', 'system', 'system-lower', 'ports', 'ssh', 'docker'].map(t => crop(t));
+const tabs = ['system', 'system-lower', 'ports', 'ssh', 'docker'].map(t => crop(t));
 crop('panel', 1180, 0, 420, 34);
-const pick = [tabs[1], tabs[3], tabs[5]];
+const pick = [tabs[0], tabs[2], tabs[4]];
 const gap = 24, w = 600, h = 566;
 const hero = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, true, 8, w * 3 + gap * 4, h + gap * 2);
 hero.fill(0x1e1e24ff);

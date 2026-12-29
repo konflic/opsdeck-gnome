@@ -299,7 +299,7 @@
 .opsdeck-state-created,
 .opsdeck-state-dead { color: rgba(127, 127, 127, 1); }
 
-/* ── Claude usage ────────────────────────────────────────── */
+/* ── Metric cards ────────────────────────────────────────── */
 
 .opsdeck-usage {
   spacing: 6px;

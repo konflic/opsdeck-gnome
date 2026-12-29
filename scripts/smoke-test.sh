@@ -6,7 +6,7 @@
 # tab and cycle disable/enable, then fail on any OpsDeck JS error.
 #
 # Runs on a private D-Bus session with a temporary HOME, so it never touches
-# your real shell, settings or Claude credentials.
+# your real shell or settings.
 #
 #   scripts/smoke-test.sh [path/to/opsdeck.zip] [screenshot-dir]
 #   SMOKE_LOG=/path/to/shell.log scripts/smoke-test.sh   # keep the full log
@@ -37,9 +37,6 @@ export OPSDECK_UUID="$UUID" OPSDECK_SHOTS="${2:-}" LOG DRIVER
 dbus-run-session -- bash -euo pipefail -c '
     gsettings set org.gnome.shell disable-user-extensions false
     gsettings set org.gnome.shell enabled-extensions "[\"$OPSDECK_UUID\", \"$DRIVER\"]"
-    # Claude is opt-in; turn it on here so its tab (signed-out path) is covered.
-    gsettings --schemadir "$XDG_DATA_HOME/gnome-shell/extensions/$OPSDECK_UUID/schemas" \
-        set org.gnome.shell.extensions.opsdeck enable-claude true
     gnome-shell --headless --wayland --no-x11 --virtual-monitor 1600x1000 >"$LOG" 2>&1 &
     SHELL_PID=$!
     for _ in $(seq 120); do

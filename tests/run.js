@@ -20,7 +20,6 @@ import {matchesPort, parseListening, visiblePorts} from '../extension/sources/po
 import {parseEstablished, parseSshArgs, parseWho} from '../extension/sources/ssh.js';
 import {classifyDockerError, hostPortIndex, parseContainers, parseLabels, parsePublished, parseStats,
     publishedPorts} from '../extension/sources/docker.js';
-import {ClaudeSource, panelPercent, parseCredentials, parseUsage, windowLabel} from '../extension/sources/claude.js';
 import {SystemSource} from '../extension/sources/system.js';
 
 const here = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
@@ -47,6 +46,10 @@ function eq(actual, expected, what = '') {
 }
 
 // ── lib ───────────────────────────────────────────────────────────────────
+test('the deck provides exactly the four local modules', () => {
+    eq(SOURCE_IDS, ['system', 'ports', 'ssh', 'docker']);
+});
+
 test('splitHostPort handles v4, v6, wildcard and zones', () => {
     eq(splitHostPort('0.0.0.0:22'), {host: '0.0.0.0', port: 22});
     eq(splitHostPort('[::]:80'), {host: '::', port: 80});
@@ -229,61 +232,6 @@ test('parseStats', () => {
     eq(s.size, 2);
     eq(s.get('20e034387a26'), {cpu: '0.16%', mem: '6.379MiB', memPct: 0.02});
     eq(s.get('a5f9bcbca836').cpu, '7.75%');
-});
-
-// ── claude ────────────────────────────────────────────────────────────────
-test('parseCredentials states', () => {
-    const now = 1_700_000_000_000;
-    eq(parseCredentials(null, now), {state: 'signed-out'});
-    eq(parseCredentials('{not json', now), {state: 'signed-out'});
-    eq(parseCredentials('{"claudeAiOauth":{}}', now), {state: 'signed-out'});
-    eq(parseCredentials(JSON.stringify({claudeAiOauth: {accessToken: 't', expiresAt: now - 1}}), now).state, 'expired');
-    eq(parseCredentials(JSON.stringify({claudeAiOauth: {accessToken: 't', expiresAt: now + 60_000}}), now).state, 'ok');
-    eq(parseCredentials(JSON.stringify({claudeAiOauth: {accessToken: 't'}}), now).state, 'ok');
-});
-
-test('parseUsage orders, clamps and skips nulls', () => {
-    const w = parseUsage({
-        seven_day: {utilization: 41.6, resets_at: '2026-10-25T10:00:00Z'},
-        five_hour: {utilization: 104, resets_at: null},
-        seven_day_opus: null,
-        extra_usage: {is_enabled: false},
-        seven_day_sonnet: {utilization: 3},
-    });
-    eq(w.map(x => [x.id, x.pct]), [['five_hour', 100], ['seven_day', 42], ['seven_day_sonnet', 3]]);
-    eq(w[0].resetsAt, null);
-    eq(w[1].resetsAt, Date.parse('2026-10-25T10:00:00Z'));
-});
-
-test('windowLabel derives names for any model, including new ones', () => {
-    eq(['five_hour', 'seven_day', 'seven_day_fable', 'seven_day_opus', 'seven_day_sonnet',
-        'seven_day_oauth_apps', 'five_hour_fable', 'monthly_thing'].map(windowLabel),
-    ['Session (5h)', 'Weekly (7d)', 'Weekly · Fable', 'Weekly · Opus', 'Weekly · Sonnet',
-        'Weekly · Apps', 'Session · Fable', 'Monthly Thing']);
-    const order = parseUsage({seven_day_opus: {utilization: 1}, seven_day_fable: {utilization: 2},
-        seven_day: {utilization: 3}, five_hour: {utilization: 4}, five_hour_fable: {utilization: 5}});
-    eq(order.map(w => w.id), ['five_hour', 'seven_day', 'five_hour_fable', 'seven_day_fable', 'seven_day_opus']);
-});
-
-test('parseUsage reads the newer limits list, including scoped (Fable) limits', () => {
-    const w = parseUsage(JSON.parse(fixture('claude-usage-limits.json')));
-    eq(w.map(x => [x.id, x.label, x.pct, x.sharePct]), [
-        ['five_hour', 'Session (5h)', 25, null],
-        ['seven_day', 'Weekly (7d)', 38, null],
-        ['seven_day_fable', 'Weekly · Fable', 0, 50],
-    ]);
-    eq(w[2].resetsAt, Date.parse('2026-10-28T03:00:00+00:00'));
-    eq(panelPercent(w, '7d'), 38);
-    // No usable limits list: fall back to the per-window keys.
-    eq(parseUsage({limits: [], five_hour: {utilization: 7}}).map(x => x.label), ['Session (5h)']);
-    eq(parseUsage({limits: 'nope', seven_day: {utilization: 9}}).map(x => x.pct), [9]);
-});
-
-test('panelPercent preference', () => {
-    const w = parseUsage({five_hour: {utilization: 20}, seven_day: {utilization: 60}});
-    eq([panelPercent(w, '5h'), panelPercent(w, '7d'), panelPercent(w, 'max')], [20, 60, 60]);
-    eq(panelPercent(parseUsage({seven_day: {utilization: 5}}), '5h'), 5);
-    eq(panelPercent([], 'max'), null);
 });
 
 // ── system (procfs) ───────────────────────────────────────────────────────
@@ -526,13 +474,6 @@ async function asyncTests() {
             eq(sys.gauge(data, str('temp')), {value: 91, unit: '°', level: 'critical'});
             eq(sys.gauge({...data, cpuTemp: null}, str('temp')), {value: 72, unit: '%', level: 'warn'});
         });
-        const claude = new ClaudeSource(sc);
-        const usage = {windows: parseUsage({five_hour: {utilization: 95}, seven_day: {utilization: 10}})};
-        test('Claude gauge follows the window preference', () => {
-            eq(claude.gauge(usage, str('5h')), {value: 95, unit: '%', level: 'critical'});
-            eq(claude.gauge(usage, str('7d')), {value: 10, unit: '%', level: 'ok'});
-            eq(claude.gauge({windows: []}, str('max')), null);
-        });
         const settings = fakeSettings({'enable-ports': true, 'enable-system': true});
         const sources = makeSources({fetch: async () => [1, 2, 3], count: d => d.length});
         sources.system = {fetch: async () => data, gauge: (d, st) => sys.gauge(d, st)};
@@ -545,7 +486,6 @@ async function asyncTests() {
             eq(hub.display('docker'), null); // disabled
         });
         hub.destroy();
-        claude.destroy();
         sc.dispose();
     }
     scope.dispose();

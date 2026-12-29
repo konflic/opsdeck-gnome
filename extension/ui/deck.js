@@ -12,14 +12,12 @@ import {SOURCE_IDS} from '../lib/hub.js';
 import {CancelledError} from '../lib/scope.js';
 import {ConfirmTracker} from './confirm.js';
 import {button, hbox, label, vbox} from './widgets.js';
-import {ClaudeView} from './views/claude.js';
 import {DockerView} from './views/docker.js';
 import {PortsView} from './views/ports.js';
 import {SshView} from './views/ssh.js';
 import {SystemView} from './views/system.js';
 
 const MODULES = {
-    claude: {title: 'Claude', heading: 'Claude Usage', View: ClaudeView},
     system: {title: 'System', heading: 'This Machine', View: SystemView},
     ports: {title: 'Ports', heading: 'Listening Ports', View: PortsView},
     ssh: {title: 'SSH', heading: 'SSH Sessions', View: SshView},

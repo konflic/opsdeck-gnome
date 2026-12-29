@@ -15,7 +15,6 @@ const TARGET = GLib.getenv('OPSDECK_UUID');
 const OUT = GLib.getenv('OPSDECK_SHOTS');
 const GiB = 1024 ** 3;
 const MiB = 1024 ** 2;
-const HOUR = 3_600_000;
 
 const sleep = ms => new Promise(resolve => {
     GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
@@ -28,19 +27,7 @@ const sleep = ms => new Promise(resolve => {
 const wave = (n, base, amp, period, noise = 0) => Array.from({length: n}, (_, i) =>
     Math.max(0, base + amp * Math.sin(i / period) + noise * Math.sin(i * 2.7) * Math.cos(i * 0.9)));
 
-const now = Date.now();
-
 const FAKE = {
-    claude: () => ({
-        fetchedAt: Date.now(),
-        stale: null,
-        windows: [
-            {id: 'five_hour', label: 'Session (5h)', pct: 34, resetsAt: now + 2.2 * HOUR},
-            {id: 'seven_day', label: 'Weekly (7d)', pct: 61, resetsAt: now + 3.4 * 24 * HOUR},
-            {id: 'seven_day_fable', label: 'Weekly · Fable', pct: 12, resetsAt: now + 3.4 * 24 * HOUR, sharePct: 50},
-        ],
-    }),
-
     system: () => ({
         hostname: 'devbox',
         kernel: '6.12.8-generic',
@@ -144,7 +131,7 @@ export default class ScreenshotDriver extends Extension {
         await sleep(3000);
         const indicator = Main.panel.statusArea[TARGET];
         const hub = indicator._hub;
-        for (const id of ['claude', 'system', 'ports', 'ssh', 'docker']) {
+        for (const id of ['system', 'ports', 'ssh', 'docker']) {
             hub.sources[id].fetch = async () => FAKE[id]();
             if (FAKE[`${id}Details`])
                 hub.sources[id].fetchDetails = async () => FAKE[`${id}Details`]();
@@ -154,7 +141,7 @@ export default class ScreenshotDriver extends Extension {
 
         indicator.menu.open();
         await sleep(1500);
-        for (const tab of ['claude', 'system', 'ports', 'ssh', 'docker']) {
+        for (const tab of ['system', 'ports', 'ssh', 'docker']) {
             indicator._deck.select(tab);
             await sleep(1800);
             await screenshot(tab);

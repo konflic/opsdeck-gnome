@@ -7,8 +7,6 @@ import Gtk from 'gi://Gtk';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
 const MODULES = [
-    {id: 'claude', title: 'Claude Usage', icon: 'claude',
-        subtitle: 'Off by default. Shows the plan limits of the account Claude Code is signed in with: reads ~/.claude/.credentials.json (never modifies it) and sends the token only to api.anthropic.com.'},
     {id: 'system', title: 'System', icon: 'system',
         subtitle: 'CPU, memory, disks, network, temperature, GPU, battery and top processes of this machine.'},
     {id: 'ports', title: 'Listening Ports', icon: 'ports',
@@ -69,9 +67,6 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
             group.add(enable);
 
             const extra = [this._spin(settings, `refresh-interval-${m.id}`, 'Refresh every', 'Seconds')];
-            if (m.id === 'claude')
-                extra.push(this._comboRow(settings, 'claude-panel-window', 'Top bar shows',
-                    ['max', '5h', '7d'], ['Closest to limit', 'Session (5h)', 'Weekly (7d)']));
             if (m.id === 'system') {
                 extra.push(this._comboRow(settings, 'system-panel-metric', 'Top bar shows',
                     ['cpu', 'memory', 'temp'], ['CPU usage', 'Memory usage', 'CPU temperature']));

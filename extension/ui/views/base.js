@@ -13,9 +13,6 @@ const ERROR_ICONS = {
     'missing': 'dialog-question-symbolic',
     'daemon': 'system-shutdown-symbolic',
     'permission': 'changes-prevent-symbolic',
-    'signed-out': 'avatar-default-symbolic',
-    'expired': 'preferences-system-time-symbolic',
-    'network': 'network-offline-symbolic',
 };
 
 /**

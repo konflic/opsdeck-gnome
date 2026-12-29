@@ -65,22 +65,9 @@ export default class SmokeDriver extends Extension {
 
         indicator().menu.open();
         await sleep(2500);
-        // The sandbox has no Claude credentials, so also render a made-up
-        // reading to exercise the usage view.
         const hub = indicator()._hub;
-        indicator()._deck.select('claude');
-        await sleep(800);
-        await screenshot('claude-signed-out');
-        const hour = 3_600_000;
-        Object.assign(hub.state.claude, {error: null, updatedAt: Date.now(), data: {stale: null, fetchedAt: Date.now(),
-            windows: [
-                {id: 'five_hour', label: 'Session (5h)', pct: 34, resetsAt: Date.now() + 2.2 * hour},
-                {id: 'seven_day', label: 'Weekly (7d)', pct: 78, resetsAt: Date.now() + 61 * hour},
-                {id: 'seven_day_fable', label: 'Weekly · Fable', pct: 93, resetsAt: Date.now() + 61 * hour},
-            ]}});
-        hub.emit('changed', 'claude');
 
-        // Same for SSH: a made-up outgoing session holding three tunnels. Its
+        // Use a made-up outgoing session holding three tunnels. Its
         // PID is pid_max, which the kernel never assigns, so clicking End
         // exercises the whole confirm → signal path without touching anything.
         const pidMax = Number(new TextDecoder().decode(GLib.file_get_contents('/proc/sys/kernel/pid_max')[1]));
@@ -92,7 +79,7 @@ export default class SmokeDriver extends Extension {
                 {type: 'D', listen: '1080', to: null},
             ]}]}};
 
-        for (const tab of ['claude', 'system', 'ports', 'ssh', 'docker']) {
+        for (const tab of ['system', 'ports', 'ssh', 'docker']) {
             if (tab === 'ssh') {
                 // re-apply right before the shot so a real poll can't replace it
                 Object.assign(hub.state.ssh, fakeSsh);
