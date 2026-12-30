@@ -81,7 +81,13 @@ class UpdateTests(unittest.TestCase):
                                                   ('1.11.0-rc.2', True, False), ('2.0.0', False, True)]]
         self.assertEqual(u.latest('1.9.9', 'stable')[0], '1.10.0')
         self.assertEqual(u.latest('1.9.9', 'preview')[0], '1.11.0-rc.2')
-        self.assertIsNone(u.latest('1.11.0', 'preview')[0])
+        self.assertEqual(u.latest('1.11.0', 'preview'), ('1.11.0', None))
+
+    def test_no_releases_is_distinct_from_current(self):
+        self.releases.clear()
+        self.assertEqual(self.request('check'), {'empty': True})
+        self.assertEqual(self.request('auto'), {'empty': True})
+        self.assertEqual(self.snapshot(), self.original)
 
     def test_reject_changed_release_and_invalid_digest(self):
         with self.assertRaisesRegex(u.UpdateError, 'changed'):

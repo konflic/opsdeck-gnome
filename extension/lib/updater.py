@@ -60,7 +60,7 @@ def fetch(url, limit, accept):
 
 def latest(current, channel):
     releases = json.loads(fetch(API, 2 * 1024 * 1024, 'application/vnd.github+json'))
-    best = version(current)
+    best = None
     result = None
     for release in releases:
         tag = release['tag_name']
@@ -72,10 +72,12 @@ def latest(current, channel):
             continue
         if channel == 'stable' and (release['prerelease'] or not candidate[3]):
             continue
-        if candidate > best:
+        if best is None or candidate > best:
             best, result = candidate, release
     if not result:
         return None, None
+    if best <= version(current):
+        return current, None
     asset = next((a for a in result['assets'] if a['name'] == ASSET), None)
     if not asset or asset['state'] != 'uploaded' or not re.fullmatch(
             r'sha256:[a-f0-9]{64}', asset.get('digest') or ''):
@@ -170,6 +172,8 @@ def update(live, action, shell, channel, expected=''):
 
         target, asset = latest(current, channel)
         if not target:
+            return {'empty': True}
+        if not asset:
             return {'current': current}
         if action == 'check':
             return {'available': target}

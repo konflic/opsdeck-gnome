@@ -24,6 +24,8 @@ export function updateMessage(result) {
         return result.error;
     if (result.installed)
         return `Version ${result.installed} installed. Log out and back in to load it.`;
+    if (result.empty)
+        return 'No releases have been published on this channel yet.';
     if (result.available)
         return `Version ${result.available} is available.`;
     return result.current ? 'OpsDeck is up to date.' : 'No updates checked yet.';

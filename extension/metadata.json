@@ -8,5 +8,5 @@
   ],
   "url": "https://github.com/konflic/opsdeck-gnome",
   "settings-schema": "org.gnome.shell.extensions.opsdeck",
-  "version-name": "1.6.0"
+  "version-name": "1.6.1"
 }
