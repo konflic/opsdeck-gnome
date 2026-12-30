@@ -7,22 +7,22 @@ import Gtk from 'gi://Gtk';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
 const MODULES = [
-    {id: 'system', title: 'System', icon: 'system',
+    {id: 'system', title: 'System',
         subtitle: 'CPU, memory, disks, network, temperature and GPU of this machine.'},
-    {id: 'cpu', title: 'CPU', icon: 'cpu',
+    {id: 'cpu', title: 'CPU',
         subtitle: 'Search and sort all visible processes. Samples run while the CPU tab is open.'},
-    {id: 'ports', title: 'Listening Ports', icon: 'ports',
+    {id: 'ports', title: 'Listening Ports',
         subtitle: 'TCP and UDP sockets from ss, with process, kill and open-in-browser.'},
-    {id: 'ssh', title: 'SSH Sessions', icon: 'ssh',
+    {id: 'ssh', title: 'SSH Sessions',
         subtitle: 'Incoming logins (who) and outgoing ssh clients (ss).'},
-    {id: 'docker', title: 'Docker', icon: 'docker',
+    {id: 'docker', title: 'Docker',
         subtitle: 'Containers, images and volumes in the active Docker context.'},
-    {id: 'apt', title: 'APT', icon: 'apt',
-        subtitle: 'Installed packages, dependencies and reverse dependencies.'},
-    {id: 'flatpak', title: 'Flatpak', icon: 'flatpak',
+    {id: 'apt', title: 'APT',
+        subtitle: 'Installed packages, dependencies and enabled APT repositories.'},
+    {id: 'flatpak', title: 'Flatpak',
         subtitle: 'Browse installed apps and purge individual installations with confirmation.'},
-    {id: 'clipboard', title: 'Clipboard', icon: 'clipboard',
-        subtitle: 'Keep new plain text copies in memory until disabled or the session ends. Unmarked passwords may be saved. Pause before copying secrets.'},
+    {id: 'clipboard', title: 'Clipboard',
+        subtitle: 'Keep text and local file references in memory until disabled or the session ends. Unmarked passwords may be saved. Pause before copying secrets.'},
 ];
 
 export default class OpsDeckPreferences extends ExtensionPreferences {
@@ -35,13 +35,14 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
 
         const iconTheme = Gtk.IconTheme.get_for_display(window.get_display());
         iconTheme.add_search_path(this.dir.get_child('icons').get_path());
+        window.icon_name = 'io.github.konflic.OpsDeck';
 
         window.add(this._generalPage(settings));
         window.add(this._modulesPage(settings));
     }
 
     _generalPage(settings) {
-        const page = new Adw.PreferencesPage({title: 'General', icon_name: 'preferences-system-symbolic'});
+        const page = new Adw.PreferencesPage({title: 'General', icon_name: 'opsdeck-settings'});
 
         const panel = new Adw.PreferencesGroup({
             title: 'Top Bar',
@@ -58,6 +59,11 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
         }
         panel.add(this._switch(settings, 'hide-zero-counters', 'Hide zero counters',
             'Only show a counter when there is something running.'));
+
+        const calendar = new Adw.PreferencesGroup({title: 'Calendar'});
+        page.add(calendar);
+        calendar.add(this._switch(settings, 'week-starts-on-monday', 'Week starts on Monday',
+            'Turn off to use the GNOME calendar default.'));
 
         const spacing = new Adw.PreferencesGroup({title: 'Status Area'});
         page.add(spacing);
@@ -76,18 +82,20 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
     }
 
     _modulesPage(settings) {
-        const page = new Adw.PreferencesPage({title: 'Modules', icon_name: 'view-grid-symbolic'});
+        const page = new Adw.PreferencesPage({title: 'Modules', icon_name: 'opsdeck-modules'});
 
         for (const m of MODULES) {
             const group = new Adw.PreferencesGroup({title: m.title, description: m.subtitle});
             page.add(group);
 
             const enable = this._switch(settings, `enable-${m.id}`, 'Enabled');
-            enable.add_prefix(new Gtk.Image({icon_name: `${m.icon}-symbolic`}));
+            enable.add_prefix(new Gtk.Image({icon_name: `opsdeck-${m.id}`, pixel_size: 20}));
             group.add(enable);
 
             const extra = m.id === 'clipboard' ? [
                 this._spin(settings, 'clipboard-limit', 'Recent items', 'Up to 20 pinned items are kept separately.'),
+                this._switch(settings, 'clipboard-hide-previews', 'Hide all previews',
+                    'Hide text and file names and exclude them from search. Capture continues.'),
                 this._switch(settings, 'clipboard-paused', 'Pause capture', 'Existing items stay available.'),
                 this._switch(settings, 'clipboard-shortcut-enabled', 'Open with Ctrl+F9', 'Jump straight to clipboard search.'),
             ] : [this._spin(settings, `refresh-interval-${m.id}`, 'Refresh every', 'Seconds')];

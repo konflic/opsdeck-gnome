@@ -24,13 +24,11 @@ export function label(text, styleClass = '', props = {}) {
         css_classes: classes(styleClass), ellipsize: Pango.EllipsizeMode.END, ...props});
 }
 
-export function button({label: text, iconName, gicon, styleClass = 'opsdeck-button',
+export function button({label: text, iconName, styleClass = 'opsdeck-button',
     accessibleName, sensitive = true, onClick}) {
     const b = new Gtk.Button({sensitive, valign: Gtk.Align.CENTER, css_classes: classes(styleClass),
         tooltip_text: accessibleName ?? null});
-    if (gicon)
-        b.child = Gtk.Image.new_from_gicon(gicon);
-    else if (iconName)
+    if (iconName)
         b.icon_name = iconName;
     else
         b.label = text;
@@ -59,7 +57,7 @@ export function usageBar(pct, level) {
 
 export function emptyState({iconName, title, hint, actionLabel, onAction, variant = ''}) {
     const box = vbox({hexpand: true, margin_top: 40, spacing: 12});
-    box.append(new Gtk.Image({icon_name: iconName, pixel_size: 38, css_classes: ['dim-label']}));
+    box.append(new Gtk.Image({icon_name: iconName, pixel_size: 38}));
     box.append(label(title, 'title-3', {xalign: 0.5, wrap: true, ellipsize: Pango.EllipsizeMode.NONE}));
     if (hint)
         box.append(label(hint, variant === 'error' ? 'error' : 'dim-label', {xalign: 0.5, wrap: true,
@@ -77,7 +75,7 @@ export function banner(text) {
 }
 
 export function copyButton(getText, accessibleName, text = null) {
-    return button({label: text, iconName: text ? null : 'edit-copy-symbolic',
+    return button({label: text, iconName: text ? null : 'opsdeck-copy',
         styleClass: text ? 'opsdeck-button' : 'flat', accessibleName,
         onClick: () => Gdk.Display.get_default().get_clipboard().set(getText())});
 }

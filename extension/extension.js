@@ -23,6 +23,7 @@ import {FlatpakSource} from './sources/flatpak.js';
 import {PortsSource} from './sources/ports.js';
 import {SshSource} from './sources/ssh.js';
 import {SystemSource} from './sources/system.js';
+import {PanelCalendars} from './ui/calendar.js';
 import {watchPanels} from './ui/panels.js';
 import {WindowLauncher} from './ui/launcher.js';
 import {OpsDeckIndicator} from './ui/indicator.js';
@@ -37,7 +38,7 @@ export default class OpsDeckExtension extends Extension {
             ports: new PortsSource(this._scope),
             ssh: new SshSource(this._scope),
             docker: new DockerSource(this._scope),
-            apt: new AptSource(this._scope),
+            apt: new AptSource(this._scope, this._settings),
             flatpak: new FlatpakSource(this._scope),
             clipboard: new ClipboardSource(this._settings, this._scope),
         };
@@ -46,10 +47,16 @@ export default class OpsDeckExtension extends Extension {
         this._indicator = this._addIndicator(true);
         Main.panel.addToStatusArea(this.uuid, this._indicator);
         this._extras = new Map();
-        this._stopWatchingPanels = watchPanels(panels => this._syncPanels(panels));
+        this._calendars = new PanelCalendars(this._settings);
+        this._stopWatchingPanels = watchPanels(panels => {
+            this._syncPanels(panels);
+            this._calendars.sync(panels);
+        });
         this._spacingSignals = ['custom-status-spacing', 'status-padding'].map(key =>
             this._settings.connect(`changed::${key}`, () => this._syncSpacing()));
         this._syncSpacing();
+        this._aptTreeSignal = this._settings.connect('changed::apt-tree', () =>
+            this._hub.refresh('apt', {force: true}));
         this._hub.start();
     }
 
@@ -110,10 +117,13 @@ export default class OpsDeckExtension extends Extension {
         // Cancel I/O and timers first so nothing calls back into torn-down UI.
         this._scope.dispose();
         this._stopWatchingPanels();
+        this._calendars.destroy();
+        this._calendars = null;
         for (const button of [...this._extras.values()])
             button.destroy();
         this._launcher.destroy();
         this._spacingSignals.forEach(id => this._settings.disconnect(id));
+        this._settings.disconnect(this._aptTreeSignal);
         this._clearSpacing();
         this._indicator.destroy();
         this._hub.destroy();

@@ -3,10 +3,14 @@
 // No listening socket, public bus methods, temporary files or command-line data.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import GLibUnix from 'gi://GLibUnix';
 
 export class Channel {
     constructor(input, output, receive, onClose) {
         this._reader = new Gio.DataInputStream({base_stream: input});
+        // A writable pipe may only have room for part of a snapshot. Even
+        // write_all_async can block Shell if the descriptor is blocking.
+        GLibUnix.set_fd_nonblocking(output.fd, true);
         this._output = output;
         this._receive = receive;
         this._onClose = onClose;
@@ -37,22 +41,28 @@ export class Channel {
     send(message) {
         if (this._closed)
             return;
-        this._pending.push(new TextEncoder().encode(JSON.stringify(message) + '\n'));
+        this._pending.push(new GLib.Bytes(new TextEncoder().encode(JSON.stringify(message) + '\n')));
         if (!this._writing)
             this._write();
     }
 
     _write() {
-        if (this._closed || !this._pending.length)
+        if (this._closed)
             return;
-        this._writing = this._pending.shift();
-        this._output.write_all_async(this._writing, GLib.PRIORITY_DEFAULT, this._cancel, (stream, result) => {
+        this._writing ??= this._pending.shift();
+        if (!this._writing)
+            return;
+        this._output.write_bytes_async(this._writing, GLib.PRIORITY_DEFAULT, this._cancel, (stream, result) => {
             try {
-                stream.write_all_finish(result);
+                const count = stream.write_bytes_finish(result);
+                if (count <= 0)
+                    return this.close();
+                const remaining = this._writing.get_size() - count;
+                this._writing = remaining ? this._writing.new_from_bytes(count, remaining) : null;
             } catch {
                 this.close();
+                return;
             }
-            this._writing = null;
             this._write();
         });
     }

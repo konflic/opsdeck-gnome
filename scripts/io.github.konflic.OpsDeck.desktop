@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OpsDeck
+Icon=io.github.konflic.OpsDeck
+StartupWMClass=io.github.konflic.OpsDeck
+NoDisplay=true
+DBusActivatable=true
+Categories=System;Monitor;

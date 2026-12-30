@@ -28,13 +28,13 @@ const wave = (n, base, amp, period, noise = 0) => Array.from({length: n}, (_, i)
     Math.max(0, base + amp * Math.sin(i / period) + noise * Math.sin(i * 2.7) * Math.cos(i * 0.9)));
 
 const FAKE = {
-    clipboard: () => ({paused: false, items: [
+    clipboard: () => ({paused: false, masked: false, items: [
         {id: 1, pinned: true, text: 'docker compose up -d', time: Date.now() - 1800000},
         {id: 2, pinned: false, text: 'http://localhost:5173', time: Date.now() - 12000},
-        {id: 3, pinned: false, text: 'Fix notification badge styling', time: Date.now() - 60000},
-        {id: 4, pinned: false, text: 'git log --oneline -10', time: Date.now() - 180000},
+        {id: 3, pinned: false, files: true, text: '/home/alex/project.zip\n/home/alex/notes.md', time: Date.now() - 60000},
+        {id: 4, pinned: false, hidden: true, time: Date.now() - 180000},
         {id: 5, pinned: false, text: "SELECT count(*) FROM orders WHERE status = 'paid';", time: Date.now() - 300000},
-    ]}),
+    ].map(item => ({hidden: false, ...item}))}),
     system: () => ({
         hostname: 'devbox',
         kernel: '6.12.8-generic',
@@ -109,7 +109,7 @@ const FAKE = {
         {key: 'git', version: '2.43.0', section: 'vcs', size: 23045000, dependencies: ['libcurl4', 'libc6']},
         {key: 'libc6', version: '2.39', section: 'libs', size: 13500000, dependencies: [], auto: true},
         {key: 'libcurl4', version: '8.5.0', section: 'libs', size: 821310, dependencies: ['libc6'], auto: true},
-    ].map(p => ({...p, arch: 'amd64'})),
+    ].map(p => ({...p, arch: 'amd64', parent: p.auto ? 'curl' : null})),
     flatpak: () => [
         {key: 'demo', name: 'Drawing Studio', id: 'org.example.Drawing', installation: 'user', arch: 'x86_64',
             branch: 'stable', version: '4.2', size: '61.2 MB', origin: 'flathub', runtime: 'org.gnome.Platform/x86_64/48'},
@@ -125,12 +125,7 @@ const FAKE = {
             return ['shop_db', 'shop_cache', 'worker_logs'].map(name => ({
                 name, project: name.split('_')[0], scope: 'local', driver: 'local',
             }));
-        return new Map([
-        ['3f9a1c0d2b7e', {cpu: '4.12%', mem: '182.4MiB', memPct: 0.6}],
-        ['8c41e2f05a93', {cpu: '0.31%', mem: '9.8MiB', memPct: 0.03}],
-        ['a07d93b1c6f4', {cpu: '1.07%', mem: '96.2MiB', memPct: 0.3}],
-        ['d2e58f7a0c11', {cpu: '0.02%', mem: '7.1MiB', memPct: 0.02}],
-        ]);
+        return null;
     },
 };
 
@@ -162,6 +157,7 @@ export default class ScreenshotDriver extends Extension {
         const indicator = Main.panel.statusArea[TARGET];
         const hub = indicator._hub;
         indicator._settings.set_boolean('enable-clipboard', true);
+        indicator._settings.set_boolean('show-clipboard-counter', true);
         for (const id of ['system', 'cpu', 'ports', 'ssh', 'docker', 'apt', 'flatpak', 'clipboard']) {
             hub.sources[id].fetch = async () => FAKE[id]();
             if (FAKE[`${id}Details`])

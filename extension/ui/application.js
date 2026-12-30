@@ -10,6 +10,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 import {Channel} from '../lib/channel.js';
 import {SOURCE_IDS} from '../lib/hub.js';
 import {Scope} from '../lib/scope.js';
+import {AptSource} from '../sources/apt.js';
 import {CpuSource} from '../sources/cpu.js';
 import {DockerSource} from '../sources/docker.js';
 import {FlatpakSource} from '../sources/flatpak.js';
@@ -17,17 +18,18 @@ import {PortsSource} from '../sources/ports.js';
 import {SshSource} from '../sources/ssh.js';
 import {Deck} from './deck.js';
 
+const APP_ID = 'io.github.konflic.OpsDeck';
 const dir = Gio.File.new_for_uri(import.meta.url).get_parent().get_parent();
 
 function model(settings, scope, send) {
-    // All polling remains in Shell. The GTK process runs explicit user actions
+    // Shell polls summaries. The GTK process loads open rows and runs actions
     // locally. Only IDs are sent back for operations on Shell's clipboard.
-    const clipboard = Object.fromEntries(['copy', 'remove', 'clear', 'togglePin'].map(action =>
+    const clipboard = Object.fromEntries(['copy', 'remove', 'clear', 'togglePin', 'toggleHidden'].map(action =>
         [action, id => send({type: 'clipboard', action, id})]));
     return {
         state: Object.fromEntries(SOURCE_IDS.map(id => [id, {enabled: settings.get_boolean(`enable-${id}`),
             data: null, details: null, detailKind: null}])),
-        sources: {clipboard, cpu: new CpuSource(scope), ports: new PortsSource(scope),
+        sources: {clipboard, apt: new AptSource(scope, settings), cpu: new CpuSource(scope), ports: new PortsSource(scope),
             docker: new DockerSource(scope), ssh: new SshSource(scope), flatpak: new FlatpakSource(scope)},
         setVisible: id => send({type: 'select', id}),
         refresh: id => send({type: 'refresh', id}),
@@ -36,20 +38,24 @@ function model(settings, scope, send) {
 }
 
 export function runWindow(onReady = null) {
-    GLib.set_prgname('io.github.konflic.OpsDeck');
+    GLib.set_prgname(APP_ID);
     GLib.set_application_name('OpsDeck');
     Adw.init();
-    const app = new Gtk.Application({application_id: 'io.github.konflic.OpsDeck',
-        flags: Gio.ApplicationFlags.NON_UNIQUE});
+    const app = new Gtk.Application({application_id: APP_ID});
     app.connect('activate', () => {
+        if (app.active_window) {
+            app.active_window.present();
+            return;
+        }
+        Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(dir.get_child('icons').get_path());
         const schemas = Gio.SettingsSchemaSource.new_from_directory(dir.get_child('schemas').get_path(),
             Gio.SettingsSchemaSource.get_default(), false);
         const settings = new Gio.Settings({settings_schema: schemas.lookup('org.gnome.shell.extensions.opsdeck', false)});
         const css = new Gtk.CssProvider();
         css.load_from_file(dir.resolve_relative_path('ui/window.css'));
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
-        const icon = name => new Gio.FileIcon({file: dir.resolve_relative_path(`icons/${name}-symbolic.svg`)});
-        const window = new Gtk.ApplicationWindow({application: app, title: 'OpsDeck', resizable: true,
+        const window = new Gtk.ApplicationWindow({application: app, title: 'OpsDeck', icon_name: APP_ID,
+            resizable: true,
             width_request: 650, height_request: 420});
         const [width, height] = settings.get_value('popup-size').deepUnpack();
         window.set_default_size(width, height);
@@ -60,14 +66,12 @@ export function runWindow(onReady = null) {
             new GioUnix.OutputStream({fd: 1, close_fd: false}), receive, () => window.close());
         const send = msg => pipe.send(msg);
         const hub = model(settings, scope, send);
-        const deck = new Deck({window, hub, settings, icon, scope, send});
+        const deck = new Deck({window, hub, settings, scope, send});
         function receive(msg) {
             if (msg.type === 'state') {
                 const {id, enabled, badge, state} = msg;
                 if (id === 'clipboard' && deck._active !== 'clipboard' && state)
                     state.data = null;
-                if (id === 'docker' && state?.details && !state.detailKind)
-                    state.details = new Map(state.details);
                 Object.assign(hub.state[id], {enabled, badge}, state);
                 if (!enabled)
                     hub.state[id].data = hub.state[id].details = null;

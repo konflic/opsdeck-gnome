@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Copied files</title>
+  <defs>
+    <linearGradient id="face" x2="0" y2="1">
+      <stop stop-color="#ffd862"/>
+      <stop offset="1" stop-color="#ff9c27"/>
+    </linearGradient>
+  </defs>
+  <path d="M.5 4Q.5 2 2 2h4l2 2h6q1.5 0 1.5 2v6q0 2-2 2h-11q-2 0-2-2z" fill="#df7525"/>
+  <rect x="2" y="5" width="12" height="7" rx="1" fill="#fff2cb"/>
+  <rect x=".5" y="6.5" width="15" height="8" rx="2" fill="url(#face)"/>
+</svg>

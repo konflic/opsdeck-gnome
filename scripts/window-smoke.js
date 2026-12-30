@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Installed as ui/main.js only inside the smoke test's private HOME.
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import {runWindow} from './application.js';
@@ -54,7 +55,13 @@ async function exercise({window, deck, hub, settings}) {
     const expand = view => {
         const first = rows(view)[0];
         check(first, `Missing ${view.id} row`);
-        find(first, w => w.has_css_class('opsdeck-summary')).emit('clicked');
+        const summary = find(first, w => w.has_css_class('opsdeck-summary'));
+        const details = () => find(first, w => w.has_css_class('opsdeck-details'));
+        summary.emit('clicked');
+        check(details(), `Missing ${view.id} details`);
+        summary.emit('clicked');
+        check(!details(), `Could not collapse ${view.id} row`);
+        summary.emit('clicked');
         view.render();
         check(rows(view)[0].has_css_class('checked'), `Lost expanded ${view.id} row`);
     };
@@ -64,6 +71,26 @@ async function exercise({window, deck, hub, settings}) {
         check(Math.max(...xs) - Math.min(...xs) < 2, 'Sidebar is not aligned');
     }
     const clip = deck._views.clipboard;
+    const clipItem = () => hub.state.clipboard.data.items[0];
+    click(clip._list, 'Hide preview');
+    await sleep(220);
+    check(!('text' in clipItem()) && !find(clip._list, w => w.tooltip_text?.includes('isolated') ||
+        w.label?.includes?.('isolated')), 'Preview text leaked');
+    clip._entry.set_text('isolated');
+    check(!find(clip._list, w => w.has_css_class('opsdeck-clip-row')), 'Found hidden item in search');
+    clip._entry.set_text('');
+    click(clip._list, 'Copy text');
+    await sleep(300);
+    check(!('text' in clipItem()), 'Copy unmasked a hidden item');
+    click(clip._list, 'Show preview');
+    await sleep(220);
+    check(clipItem().text === 'isolated smoke text', 'Show preview failed');
+    click(clip.actor, 'Hide all previews');
+    await sleep(250);
+    check(!clip._entry.visible && !('text' in clipItem()), 'Global mask failed');
+    click(clip.actor, 'Show previews');
+    await sleep(250);
+    check(clip._entry.visible && clipItem().text, 'Global mask not restored');
     clip._entry.set_text('isolated');
     click(clip._list, 'Pin item');
     await sleep(180);
@@ -81,12 +108,59 @@ async function exercise({window, deck, hub, settings}) {
     check(!hub.state.clipboard.data.items.length, 'Remove failed');
     console.log('SMOKE GTK sidebar and clipboard actions passed');
 
+    const scrollBatch = async view => {
+        await sleep(250);
+        const adj = deck._scroll.vadjustment;
+        const total = view._rows.length;
+        check(rows(view).length === Math.min(total, 50), `Wrong first batch for ${view.id}`);
+        if (total <= 50)
+            return;
+        const bottom = adj.upper - adj.page_size;
+        adj.value = bottom;
+        await sleep(350);
+        check(rows(view).length === Math.min(total, 100), `Wrong second batch for ${view.id}`);
+        check(adj.value >= bottom - 1, `Lost scroll position in ${view.id}`);
+        view.render();
+        await sleep(250);
+        check(rows(view).length === Math.min(total, 100) && adj.value >= bottom - 1,
+            `Lost loaded rows or position after refresh in ${view.id}`);
+    };
+    const calls = {};
+    hub.sources.ssh.fetchRow = async () => true;
+    for (const id of ['cpu', 'ports', 'ssh', 'docker', 'apt', 'flatpak']) {
+        calls[id] = [];
+        const source = hub.sources[id];
+        const fetch = source.fetchRow.bind(source);
+        source.fetchRow = (item, cancel) => {
+            calls[id].push(item.key ?? item.id ?? item.pid);
+            return fetch(item, cancel);
+        };
+    }
+    const exerciseFolds = view => {
+        check(view._foldAll.visible && view._rows.every(p => !p.depth), `${view.id} did not start folded`);
+        click(view.actor, 'Unfold all');
+        check(view._rows.length === hub.state[view.id].data.length && !calls[view.id].length, 'Unfold all failed');
+        click(view.actor, 'Fold all');
+        view.render();
+        check(view._rows.every(p => !p.depth), 'Lost folds after refresh');
+        click(view.actor, 'Unfold all');
+    };
     const cpu = await select('cpu');
+    exerciseFolds(cpu);
     check(hub.state.cpu.data.some(p => p.pid === 1), 'Missing process list');
-    const fold = find(cpu._list, w => w.has_css_class('branch'));
+    const childIndex = rows(cpu).findIndex(row => row.margin_start > 0);
+    check(childIndex > 0, 'Missing process indentation');
+    const parent = rows(cpu)[childIndex - 1];
+    check(parent.get_first_child().has_css_class('opsdeck-summary'), 'Unexpected tree prefix');
+    check(!calls.cpu.length && !('threads' in hub.state.cpu.data[0]), 'CPU details loaded early');
+    parent.get_first_child().emit('clicked');
+    check(calls.cpu.length === 1, 'Expected one CPU lookup');
+    const fold = find(parent, w => w.has_css_class('branch'));
     check(fold, 'Missing process branch');
     fold.emit('clicked');
-    check(cpu._collapsed.size === 1, 'Collapse failed');
+    check(cpu._collapsed.exceptions.size === 1, 'Collapse failed');
+    find(cpu._list, w => w.has_css_class('branch')).emit('clicked');
+    check(cpu._collapsed.exceptions.size === 0, 'Restoring children failed');
     cpu._entry.set_text('gnome-shell');
     check(rows(cpu).length, 'CPU search failed');
     expand(cpu);
@@ -94,54 +168,138 @@ async function exercise({window, deck, hub, settings}) {
     cpu._mode.emit('clicked');
     click(cpu._list, 'Sort by PID ascending');
     check(settings.get_string('cpu-sort') === 'pid-asc' && !cpu._tree, 'List or sort failed');
-    if (cpu._next.sensitive) {
-        cpu._next.emit('clicked');
-        check(cpu._page === 1, 'Paging failed');
-    }
-    console.log('SMOKE GTK process tree, filter, sort, paging and expansion passed');
-    expand(await select('ports'));
-    const ssh = await select('ssh');
-    expand(ssh);
+    await scrollBatch(cpu);
+    console.log('SMOKE GTK process tree, filter, sort, scroll loading and expansion passed');
+    check(Gio.AppInfo.get_default_for_uri_scheme('http')?.get_id() === 'opsdeck-browser.desktop',
+        'Only launch the mock browser');
+    const openBrowser = async (id, port) => {
+        const view = await select(id);
+        expand(view);
+        click(view._list, `Open localhost:${port} in browser`);
+        const path = GLib.build_filenamev([GLib.get_home_dir(), 'browser.log']);
+        const url = `http://localhost:${port}`;
+        for (let i = 0; i < 30; i++) {
+            await sleep(100);
+            if (GLib.file_test(path, GLib.FileTest.EXISTS) &&
+                new TextDecoder().decode(GLib.file_get_contents(path)[1]).trim() === url) {
+                await sleep(250);
+                check(window.get_mapped() && deck._active === id && rows(view)[0].has_css_class('checked'),
+                    `Lost ${id} window or row after browser launch`);
+                console.log(`SMOKE GTK ${id} browser launch preserved the open row`);
+                return view;
+            }
+        }
+        throw new Error(`Browser did not receive ${url}`);
+    };
+    await openBrowser('ports', 3456);
+    const ssh = await openBrowser('ssh', 4567);
     click(ssh._list, 'End');
     await sleep(150);
     check(find(ssh._list, w => w instanceof Gtk.Button && w.label === 'End?'), 'SSH confirmation missing');
     const docker = await select('docker');
+    const dialog = () => [...Gtk.Window.get_toplevels()].find(w => w.transient_for === window);
+    const dockerLog = GLib.build_filenamev([GLib.get_home_dir(), 'docker.log']);
+    const commands = () => new TextDecoder().decode(GLib.file_get_contents(dockerLog)[1]).trim().split('\n');
+    const statsLog = GLib.build_filenamev([GLib.get_home_dir(), 'stats.log']);
+    check(!calls.docker.length && !GLib.file_test(statsLog, GLib.FileTest.EXISTS), 'Docker stats loaded early');
     expand(docker);
+    await sleep(100);
+    check(find(docker._list, w => w.label === 'Resources'), 'Missing single-container stats');
+    const stats = new TextDecoder().decode(GLib.file_get_contents(statsLog)[1]).trim().split('\n');
+    check(stats.every(line => line.endsWith(' aaaaaaaaaaaa')), 'Unscoped stats command');
+    click(docker._list, 'Attach');
+    await sleep(300);
+    rows(docker)[1].get_first_child().emit('clicked');
+    click(docker._list, 'Start interactively');
+    await sleep(300);
+    check(commands()[0] === 'terminal attach --sig-proxy=false aaaaaaaaaaaa' &&
+        commands()[1] === 'terminal start --attach --interactive bbbbbbbbbbbb', `Docker terminal args: ${JSON.stringify(commands())}`);
     for (const [section, title] of [['images', 'sample:latest'], ['volumes', 'demo_data']]) {
         docker._buttons[section].emit('clicked');
         await sleep(300);
         expand(docker);
         check(find(docker._list, w => w instanceof Gtk.Label && w.label === title), `Missing ${section}`);
+        if (section === 'images') {
+            click(docker._list, 'Purge');
+            dialog().response('cancel');
+            await sleep(200);
+            check(commands().length === 2, 'Cancelled image purge ran');
+            const image = 'sha256:' + '1'.repeat(64);
+            click(docker._list, 'Start container');
+            dialog().response('start');
+            await sleep(400);
+            check(commands()[2] === `run --pull=never --detach ${image}`, 'Detached run failed');
+            click(docker._list, 'Start container');
+            find(dialog(), w => w instanceof Gtk.CheckButton).active = true;
+            find(dialog(), w => w instanceof Gtk.Entry).text = 'echo "hello world"';
+            dialog().response('start');
+            await sleep(400);
+            check(commands()[3] === `terminal run --pull=never -it ${image} echo hello world`, 'Interactive run failed');
+            click(docker._list, 'Purge');
+            dialog().response('purge');
+            await sleep(400);
+            check(commands()[4] === 'image rm --no-prune -- sample:latest', `Image purge target failed: ${JSON.stringify(commands())}`);
+            console.log('SMOKE mock Docker attach, interactive start, image runs and confirmed purge passed');
+        }
         docker._entry.set_text('missing');
         check(rows(docker).length === 0, 'Docker filter failed');
     }
     docker._buttons.containers.emit('clicked');
     await sleep(300);
-    check(hub.state.docker.details instanceof Map, 'Docker stats missing');
+    check(hub.state.docker.details === null && calls.docker.every(id => id === 'aaaaaaaaaaaa'), 'Unscoped stats');
     console.log('SMOKE GTK Ports, SSH, containers, images and volumes passed');
 
     const apt = await select('apt');
     for (let i = 0; i < 80 && !hub.state.apt.data; i++)
         await sleep(200);
     check(hub.state.apt.data?.length && apt._tree, 'APT inventory failed');
+    exerciseFolds(apt);
+    await scrollBatch(apt);
+    check(!calls.apt.length && hub.state.apt.data.every(p => !('dependencies' in p)), 'APT links loaded early');
     apt._entry.set_text('apt');
+    check(rows(apt).length <= 50 && deck._scroll.vadjustment.value === 0, 'Filter did not reset scrolling');
     expand(apt);
+    for (let i = 0; i < 80 && !find(apt._list, w => w.label === 'Required by'); i++)
+        await sleep(100);
+    check(find(apt._list, w => w.label === 'Depends on'), 'APT detail query failed');
+    check(find(apt._list, w => w.label === 'Available from'), 'APT package sources missing');
     click(apt._list, 'Copy name');
+    click(apt.actor, 'Sources');
+    for (let i = 0; i < 80 && !rows(apt).length; i++)
+        await sleep(100);
+    check(rows(apt).length && !apt._foldAll.visible && !apt._mode.visible, 'APT source list failed');
+    apt._entry.set_text('apt');
+    const sourceRow = rows(apt).find(row => {
+        row.get_first_child().emit('clicked');
+        return find(row, w => w.label === 'Show packages' && w.sensitive);
+    });
+    click(sourceRow, 'Show packages');
+    check(apt._rows.length && rows(apt).every(row => !row.margin_start), 'Source packages missing');
+    click(apt.actor, 'All sources');
+    click(apt.actor, 'Packages');
+    console.log('SMOKE APT sources and matching packages passed');
     apt._mode.emit('clicked');
-    check(!apt._tree && !settings.get_boolean('apt-tree') && cpu._tree === false, 'APT list mode failed');
+    check(!apt._tree && !apt._foldAll.visible && !settings.get_boolean('apt-tree') && cpu._tree === false, 'APT list mode failed');
     apt._entry.set_text('');
-    check(apt._packages.length === hub.state.apt.data.length, 'APT package count mismatch');
+    for (let i = 0; i < 80 && 'parent' in hub.state.apt.data[0]; i++)
+        await sleep(100);
+    check(!('parent' in hub.state.apt.data[0]) && apt._rows.length === hub.state.apt.data.length, 'Flat APT list failed');
     apt._mode.emit('clicked');
     check(apt._tree && settings.get_boolean('apt-tree') && !settings.get_boolean('cpu-tree'),
         'APT and CPU view modes must be independent');
-    console.log(`SMOKE GTK APT tree, filter and list passed (${apt._packages.length} packages)`);
+    for (let i = 0; i < 80 && !('parent' in hub.state.apt.data[0]); i++)
+        await sleep(100);
+    check('parent' in hub.state.apt.data[0], 'APT tree did not reload');
+    console.log(`SMOKE GTK APT tree, filter and list passed (${hub.state.apt.data.length} packages)`);
 
     const flatpak = await select('flatpak');
     check(hub.state.flatpak.data[0]?.id === 'org.example.Demo', 'Only use the test app');
+    check(!calls.flatpak.length, 'Flatpak info loaded early');
     expand(flatpak);
+    await sleep(180);
+    check(find(flatpak._list, w => w.label === 'org.example.Platform'), 'Flatpak runtime missing');
     click(flatpak._list, 'Purge');
     await sleep(250);
-    const dialog = () => [...Gtk.Window.get_toplevels()].find(w => w.transient_for === window);
     dialog().response('cancel');
     await sleep(300);
     const log = GLib.build_filenamev([GLib.get_home_dir(), 'purge.log']);

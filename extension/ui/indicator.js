@@ -37,7 +37,7 @@ class OpsDeckIndicator extends PanelMenu.Button {
         const iconCache = new Map();
         const icon = name => {
             if (!iconCache.has(name)) {
-                const file = extension.dir.get_child('icons').get_child(`${name}-symbolic.svg`);
+                const file = extension.dir.get_child('icons').get_child(`opsdeck-${name}.svg`);
                 iconCache.set(name, new Gio.FileIcon({file}));
             }
             return iconCache.get(name);
@@ -45,7 +45,7 @@ class OpsDeckIndicator extends PanelMenu.Button {
 
         // Top bar
         const box = new St.BoxLayout({style_class: 'panel-status-indicators-box opsdeck-counters'});
-        this._fallbackIcon = new St.Icon({gicon: icon('opsdeck'), style_class: 'system-status-icon'});
+        this._fallbackIcon = new St.Icon({gicon: icon('compact'), style_class: 'system-status-icon'});
         box.add_child(this._fallbackIcon);
         this._counters = {};
         for (const id of COUNTERS) {

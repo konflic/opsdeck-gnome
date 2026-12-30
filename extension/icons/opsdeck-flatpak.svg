@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Flatpak</title>
+  <defs>
+    <linearGradient id="face" x2="0" y2="1">
+      <stop stop-color="#21baff"/>
+      <stop offset="1" stop-color="#425be5"/>
+    </linearGradient>
+  </defs>
+  <path d="M8 0 15.5 4 8 8 .5 4z" fill="#70e6ff"/>
+  <path d="M.5 4 8 8v8L.5 12z" fill="url(#face)"/>
+  <path d="M15.5 4 8 8v8l7.5-4z" fill="#5b44d1"/>
+  <path d="M4.2 6 8 4l3.8 2L8 8z" fill="#fff"/>
+  <path d="M4.2 6 8 8v4l-3.8-2z" fill="#b3eeff"/>
+  <path d="M11.8 6 8 8v4l3.8-2z" fill="#aba3ff"/>
+</svg>

@@ -1,12 +1,12 @@
 {
   "uuid": "opsdeck@nasif-naseef.github.io",
   "name": "OpsDeck",
-  "description": "Open a resizable OpsDeck window from the GNOME panel on any monitor. Browse system metrics, processes, listening ports, SSH sessions, Docker containers, images and volumes, APT packages and Flatpak apps.\n\nOptional Clipboard history keeps copied plain text in memory for search, pinning and reuse. Pause capture before copying sensitive text.",
+  "description": "Open a resizable OpsDeck window from the GNOME panel on any monitor. Browse system metrics, processes, listening ports, SSH sessions, Docker containers, images and volumes, APT packages and Flatpak apps.\n\nOptional Clipboard history keeps text and local file references in memory for search, pinning and reuse. Pause capture before copying sensitive text.",
   "shell-version": [
     "46",
     "50"
   ],
   "url": "https://github.com/konflic/opsdeck-gnome",
   "settings-schema": "org.gnome.shell.extensions.opsdeck",
-  "version-name": "1.4.0"
+  "version-name": "1.5.0"
 }

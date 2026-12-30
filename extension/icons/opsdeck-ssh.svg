@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>SSH terminal</title>
+  <defs>
+    <linearGradient id="face" x2="0" y2="1">
+      <stop stop-color="#d69dff"/>
+      <stop offset="1" stop-color="#8860ed"/>
+    </linearGradient>
+  </defs>
+  <rect y="1" width="16" height="14" rx="3" fill="url(#face)"/>
+  <rect x="1.5" y="3.5" width="13" height="10" rx="1.5" fill="#302150"/>
+  <path d="m4 6 2.5 2.5L4 11" fill="none" stroke="#85ffce" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M8.5 11H12" stroke="#f4dcff" stroke-width="1.8" stroke-linecap="round"/>
+</svg>

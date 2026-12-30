@@ -129,7 +129,7 @@ export async function launchInTerminal(cmd, scope) {
             continue;
         let proc;
         try {
-            proc = Gio.Subprocess.new([path, ...build(cmd)], Gio.SubprocessFlags.NONE);
+            proc = Gio.Subprocess.new([path, ...build(cmd)], Gio.SubprocessFlags.STDOUT_SILENCE);
         } catch (e) {
             console.warn(`[OpsDeck] ${bin} failed to start: ${e.message}`);
             continue;
@@ -149,18 +149,18 @@ export async function launchInTerminal(cmd, scope) {
     return actionResult(false, 'No working terminal emulator found');
 }
 
-/** Open a URI with the user's default handler, reporting failure. */
-export function openUri(uri) {
-    return new Promise(resolve => {
-        Gio.AppInfo.launch_default_for_uri_async(uri, null, null, (_src, res) => {
-            try {
-                Gio.AppInfo.launch_default_for_uri_finish(res);
-                resolve(actionResult(true, `Opened ${uri}`));
-            } catch (e) {
-                resolve(actionResult(false, `Could not open ${uri}: ${e.message}`));
-            }
-        });
-    });
+// The window's stdout is a private JSON pipe to Shell. Launch through gio
+// with detached stdout so browser startup messages cannot close that pipe.
+export async function openUri(uri) {
+    try {
+        const proc = Gio.Subprocess.new(['gio', 'open', uri], Gio.SubprocessFlags.STDOUT_SILENCE);
+        await proc.wait_async(null);
+        return proc.get_successful()
+            ? actionResult(true, `Opened ${uri}`)
+            : actionResult(false, `Could not open ${uri} in the default browser`);
+    } catch (e) {
+        return actionResult(false, `Could not open ${uri}: ${e.message}`);
+    }
 }
 
 /** Read a small text file asynchronously. Resolves null if it can't be read. */

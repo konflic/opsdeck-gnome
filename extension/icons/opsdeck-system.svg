@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>System</title>
+  <defs>
+    <linearGradient id="face" x2="0" y2="1">
+      <stop stop-color="#74d4ff"/>
+      <stop offset="1" stop-color="#4379ed"/>
+    </linearGradient>
+  </defs>
+  <rect y="1" width="16" height="12" rx="2.5" fill="url(#face)"/>
+  <rect x="1.5" y="2.5" width="13" height="9" rx="1.25" fill="#102b55"/>
+  <path d="M3 7.5h2L6.5 5l2 4.5L10.5 6l1 1.5H13" fill="none" stroke="#5bffbf" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/>
+  <path d="M6 13h4v1h2v1.5H4V14h2z" fill="#5894f8"/>
+</svg>

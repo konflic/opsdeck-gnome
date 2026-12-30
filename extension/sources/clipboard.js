@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
 
-import {ClipHistory, decodeText, MAX_BYTES, textFormat} from '../lib/clipboard.js';
+import {clipboardFormat, ClipHistory, decodeText, fileOffer, FILES, isFileFormat, MAX_BYTES, parseFiles} from '../lib/clipboard.js';
 
 const CLIPBOARD = Meta.SelectionType.SELECTION_CLIPBOARD;
 
@@ -25,6 +26,7 @@ export class ClipboardSource {
             changed();
         });
         this._history.trim(this._settings.get_int('clipboard-limit'));
+        this._maskId = this._settings.connect('changed::clipboard-hide-previews', changed);
         this._pauseId = this._settings.connect('changed::clipboard-paused', () => {
             this._syncCapture();
             changed();
@@ -42,7 +44,7 @@ export class ClipboardSource {
             this._cancelRead();
             if (!owner || this._scope.disposed)
                 return;
-            const format = textFormat(selection.get_mimetypes(type));
+            const format = clipboardFormat(selection.get_mimetypes(type));
             if (format)
                 this._read(format);
         });
@@ -66,7 +68,11 @@ export class ClipboardSource {
                         return;
                     const text = decodeText(stream.steal_as_bytes().get_data());
                     if (text) {
-                        this._history.add(text);
+                        const files = isFileFormat(format);
+                        const value = files ? parseFiles(format, text) : text;
+                        if (!value)
+                            return;
+                        this._history.add(value, files);
                         this._changed();
                     }
                 } catch {
@@ -95,7 +101,8 @@ export class ClipboardSource {
     }
 
     fetch() {
-        return {items: this._history.items, paused: this._settings.get_boolean('clipboard-paused')};
+        const masked = this._settings.get_boolean('clipboard-hide-previews');
+        return {items: this._history.previews(masked), masked, paused: this._settings.get_boolean('clipboard-paused')};
     }
 
     count(data) {
@@ -104,8 +111,20 @@ export class ClipboardSource {
 
     copy(id) {
         const item = this._history.items.find(i => i.id === id);
-        if (item)
-            St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, item.text);
+        if (!item)
+            return;
+        const clipboard = St.Clipboard.get_default();
+        if (item.files) {
+            const bytes = new GLib.Bytes(new TextEncoder().encode(fileOffer(item.text)));
+            clipboard.set_content(St.ClipboardType.CLIPBOARD, FILES, bytes);
+        } else {
+            clipboard.set_text(St.ClipboardType.CLIPBOARD, item.text);
+        }
+    }
+
+    toggleHidden(id) {
+        this._history.toggleHidden(id);
+        this._changed();
     }
 
     togglePin(id) {
@@ -128,6 +147,9 @@ export class ClipboardSource {
         this._stopCapture();
         if (this._limitId)
             this._settings.disconnect(this._limitId);
+        if (this._maskId)
+            this._settings.disconnect(this._maskId);
+        this._maskId = 0;
         if (this._pauseId)
             this._settings.disconnect(this._pauseId);
         this._limitId = this._pauseId = 0;

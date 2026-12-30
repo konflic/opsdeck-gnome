@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Ports</title>
+  <defs>
+    <linearGradient id="face" x2="0" y2="1">
+      <stop stop-color="#54efd2"/>
+      <stop offset="1" stop-color="#06a0a9"/>
+    </linearGradient>
+  </defs>
+  <path d="M8 9v4q0 2 2 2h3" stroke="#0fafa6" stroke-width="2" fill="none" stroke-linecap="round"/>
+  <rect x="2" y="1" width="12" height="10" rx="2" fill="url(#face)"/>
+  <path fill="#073b54" d="M4 3h8v4h-2v2H6V7H4z"/>
+  <path stroke="#ffe378" stroke-width="1.25" d="M5.5 3v2M8 3v2M10.5 3v2"/>
+</svg>

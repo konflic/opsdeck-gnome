@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Unavailable</title>
+  <defs>
+    <linearGradient id="face" x2="0" y2="1">
+      <stop stop-color="#ffa333"/>
+      <stop offset="1" stop-color="#eb3767"/>
+    </linearGradient>
+  </defs>
+  <circle cx="8" cy="8" r="6" fill="none" stroke="url(#face)" stroke-width="2.5"/>
+  <path d="M4 4l8 8" stroke="#f55643" stroke-width="2"/>
+</svg>

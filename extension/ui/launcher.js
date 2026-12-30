@@ -114,7 +114,7 @@ export class WindowLauncher {
         } else if (type === 'docker' && [null, 'images', 'volumes'].includes(kind)) {
             this._hub.selectDetails('docker', kind);
         } else if (type === 'clipboard' && this._hub.state.clipboard.enabled &&
-            ['copy', 'remove', 'togglePin', 'clear'].includes(action)) {
+            ['copy', 'remove', 'togglePin', 'toggleHidden', 'clear'].includes(action)) {
             this._hub.sources.clipboard[action](id);
         } else if (type === 'settings') {
             this._extension.openPreferences();

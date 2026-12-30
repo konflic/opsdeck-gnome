@@ -63,6 +63,25 @@ export default class SmokeDriver extends Extension {
             throw new Error('OpsDeck indicator not in panel');
         console.log('SMOKE indicator present');
         const settings = indicator()._settings;
+        const checkCalendar = day => {
+            const panels = [Main.panel, ...(global.dashToPanel?.panels ?? []).map(entry => entry.panel)];
+            for (const panel of panels) {
+                const calendar = panel.statusArea.dateMenu?._calendar;
+                if (!calendar && panel !== Main.panel)
+                    continue;
+                if (calendar?._weekStart !== day || calendar._buttons[0]._date.getDay() !== day)
+                    throw new Error(`Calendar should start on weekday ${day}`);
+            }
+        };
+        if (!settings.get_boolean('week-starts-on-monday'))
+            throw new Error('Monday should be on by default');
+        checkCalendar(1);
+        settings.set_boolean('week-starts-on-monday', false);
+        const defaultDay = Main.panel.statusArea.dateMenu._calendar._getWeekStartDay?.() ?? Shell.util_get_week_start();
+        checkCalendar(defaultDay);
+        settings.set_boolean('week-starts-on-monday', true);
+        checkCalendar(1);
+        console.log(`SMOKE calendar Monday, native day ${defaultDay}, Monday passed`);
         const padding = () => indicator().get_theme_node().get_length('-natural-hpadding');
         const original = padding();
         settings.set_int('status-padding', 3);
@@ -90,23 +109,41 @@ export default class SmokeDriver extends Extension {
             throw new Error('Hidden modules were queried');
         settings.set_boolean('enable-clipboard', true);
         const clipboard = St.Clipboard.get_default();
+        const files = 'x-special/gnome-copied-files';
+        const offer = 'copy\nfile:///tmp/one%20file\nfile:///tmp/two';
+        clipboard.set_content(St.ClipboardType.CLIPBOARD, files, new GLib.Bytes(new TextEncoder().encode(offer)));
+        await sleep(350);
+        const fileItem = hub.state.clipboard.data?.items[0];
+        if (!fileItem?.files || fileItem.text !== '/tmp/one file\n/tmp/two')
+            throw new Error('File capture failed');
+        clipboard.set_text(St.ClipboardType.CLIPBOARD, 'temporary');
+        await sleep(200);
+        hub.sources.clipboard.copy(fileItem.id);
+        await sleep(350);
+        if (hub.state.clipboard.data.items[0].id !== fileItem.id || !clipboard.get_mimetypes(St.ClipboardType.CLIPBOARD).includes(files))
+            throw new Error('File restoration failed');
+        hub.sources.clipboard.clear();
+        console.log('SMOKE clipboard restored a local file group');
         clipboard.set_text(St.ClipboardType.CLIPBOARD, 'isolated smoke text');
         await sleep(350);
         if (!hub.state.clipboard.data?.items.length)
             throw new Error('Clipboard capture failed');
         const pid = Number(new TextDecoder().decode(GLib.file_get_contents('/proc/sys/kernel/pid_max')[1]));
         hub.sources.ssh.fetch = async () => ({incoming: [], outgoing: [{
-            direction: 'out', pid, host: '203.0.113.7', port: 22, target: 'deploy@bastion', own: true, forwards: [],
+            direction: 'out', pid, host: '203.0.113.7', port: 22, target: 'deploy@bastion', own: true,
+            forwards: [{type: 'L', listen: '4567', to: 'example.test:80'}],
         }]});
         hub.sources.ports.fetch = async () => [{proto: 'tcp', port: 3456, hosts: ['::1'], localOnly: true, processes: []}];
         hub.sources.docker.fetch = async () => [{id: 'aaaaaaaaaaaa', name: 'demo', image: 'example',
-            state: 'running', status: 'Up', ports: [], published: [], running: true}];
+            state: 'running', status: 'Up', ports: [], published: [], running: true},
+        {id: 'bbbbbbbbbbbb', name: 'stopped', image: 'example',
+            state: 'exited', status: 'Exited', ports: [], published: [], running: false}];
         hub.sources.docker.fetchDetails = async kind => {
             if (kind === 'images')
-                return [{name: 'sample:latest', id: 'sha256:1234', shortId: '1234', ref: 'sample:latest', size: '20MB'}];
+                return [{name: 'sample:latest', id: 'sha256:' + '1'.repeat(64), shortId: '111111111111', digest: '', ref: 'sample:latest', size: '20MB'}];
             if (kind === 'volumes')
                 return [{name: 'demo_data', driver: 'local', scope: 'local', project: 'demo'}];
-            return new Map();
+            throw new Error('Unrequested full Docker stats');
         };
         hub.refreshAll({force: true});
 
@@ -134,7 +171,10 @@ export default class SmokeDriver extends Extension {
         const win = launcher.window;
         if (!win || win.skip_taskbar || !win.allows_move() || !win.allows_resize())
             throw new Error('Panel click did not create an ordinary application window');
-        console.log('SMOKE regular GTK window opened from panel');
+        const app = Shell.WindowTracker.get_default().get_window_app(win);
+        if (app?.get_id() !== 'io.github.konflic.OpsDeck.desktop')
+            throw new Error(`Wrong window icon association: ${app?.get_id()}`);
+        console.log('SMOKE regular GTK window opened from panel with OpsDeck desktop icon');
         await screenshot('window');
         win.minimize();
         await sleep(500);
@@ -180,15 +220,27 @@ export default class SmokeDriver extends Extension {
             await sleep(250);
         if (!GLib.file_test(complete, GLib.FileTest.EXISTS))
             throw new Error('GTK controls failed or timed out');
+        // Reopening a cached process list used to deadlock Shell during
+        // the Wayland handshake, before the window could drain the pipe.
+        launcher.window.delete(global.get_current_time());
+        await sleep(850);
+        settings.set_string('last-tab', 'cpu');
+        await clickPanel();
+        await sleep(1500);
+        if (!launcher.window || hub._visible !== 'cpu')
+            throw new Error('Failed to reopen the cached process list');
+        console.log('SMOKE cached process list reopened');
         await Main.extensionManager.disableExtension(TARGET);
         await sleep(900);
+        checkCalendar(defaultDay);
         if (indicator() || launcher.window)
             throw new Error('Indicator or child survived disable');
         await Main.extensionManager.enableExtension(TARGET);
         await sleep(1500);
         if (!indicator())
             throw new Error('Indicator missing after re-enable');
-        console.log('SMOKE disable/enable ok');
+        checkCalendar(1);
+        console.log('SMOKE disable/enable and calendar restoration ok');
     }
 
     disable() {}

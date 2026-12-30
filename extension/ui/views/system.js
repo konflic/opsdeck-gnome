@@ -3,9 +3,11 @@
 // Local host metrics, laid out like Termix's Host Metrics widgets:
 // CPU, memory, GPU, network and disks.
 
+import Gtk from 'gi://Gtk?version=4.0';
+
 import {formatDuration, usageLevel} from '../../lib/format.js';
 import {formatBytes, formatRate} from '../../lib/procfs.js';
-import {card, coreStrip, hbox, label, sparkline, usageBar} from '../widgets.js';
+import {card, coreStrip, hbox, label, sparkline, usageBar, vbox} from '../widgets.js';
 import {SourceView} from './base.js';
 
 const pct = v => `${Math.round(v)}%`;
@@ -60,20 +62,45 @@ export class SystemView extends SourceView {
             return;
         }
 
-        // Disks
-        if (details.disks.length) {
-            const disks = card('Disks');
-            for (const k of details.disks) {
-                const row = hbox({hexpand: true});
-                row.append(label(k.mount, 'opsdeck-row-title', {hexpand: true}));
-                row.append(label(pct(k.pct), `opsdeck-meta opsdeck-level-${usageLevel(k.pct)}`));
-                disks.append(row);
-                disks.append(usageBar(k.pct, usageLevel(k.pct)));
-                disks.append(label(`${formatBytes(k.used)} of ${formatBytes(k.used + k.free)} · ${k.fstype} · ${k.device}`,
-                    'opsdeck-meta'));
-            }
-            list.append(disks);
-        }
+        const disks = card('Disks');
+        if (!details.disks.length)
+            disks.append(label('No mounted disks available', 'opsdeck-meta'));
+        for (const disk of details.disks)
+            disks.append(this._diskRow(disk));
+        list.append(disks);
+    }
+
+    _diskRow({mount, device, fstype, pct: percent, used, free}) {
+        const row = hbox({spacing: 16, hexpand: true});
+        const pie = new Gtk.DrawingArea({content_width: 72, content_height: 72, valign: Gtk.Align.CENTER});
+        pie.set_draw_func((_area, cr, width, height) => {
+            const start = -Math.PI / 2;
+            const split = start + Math.PI * 2 * percent / 100;
+            const radius = Math.min(width, height) / 2 - 1;
+            cr.translate(width / 2, height / 2);
+            cr.setSourceRGB(0.13, 0.77, 0.63);
+            cr.arc(0, 0, radius, 0, 2 * Math.PI);
+            cr.fill();
+            cr.moveTo(0, 0);
+            cr.setSourceRGB(0.23, 0.48, 0.97);
+            cr.arc(0, 0, radius, start, split);
+            cr.fill();
+        });
+        row.append(pie);
+        const info = vbox({hexpand: true, spacing: 4});
+        const heading = hbox();
+        heading.append(label(mount, 'opsdeck-row-title', {hexpand: true, tooltip_text: mount}));
+        heading.append(label(`${pct(percent)} used`, `heading opsdeck-level-${usageLevel(percent)}`));
+        info.append(heading);
+        info.append(label(`${device} · ${fstype} · ${formatBytes(used + free)} usable`, 'opsdeck-meta'));
+        const legend = hbox({spacing: 5});
+        legend.append(label('●', 'disk-used'));
+        legend.append(label(`${formatBytes(used)} used`));
+        legend.append(label('●', 'disk-free', {margin_start: 10}));
+        legend.append(label(`${formatBytes(free)} available`));
+        info.append(legend);
+        row.append(info);
+        return row;
     }
 
     _gpuCard(g) {

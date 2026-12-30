@@ -30,7 +30,7 @@ export class PortsView extends SourceView {
 
         this.renderFiltered(list, this._visible, e => this._row(e), {
             maxRows: MAX_ROWS,
-            emptyIcon: 'network-wired-disconnected-symbolic',
+            emptyIcon: 'opsdeck-ports',
             emptyTitle: 'No listening ports',
         });
     }
@@ -66,7 +66,8 @@ export class PortsView extends SourceView {
         row.append(info);
 
         const id = `${e.proto.toUpperCase()} ${e.port}`;
-        return this.expandable(id, id, row, (details, actions) => {
+        const key = `${id}/${pids}/${proc?.name ?? ''}`;
+        return this.expandable(key, id, row, (details, actions) => {
             this.detail(details, 'Bound to', e.hosts.map(h => formatEndpoint(h, e.port)).join(', '));
             this.detail(details, 'Scope', e.localOnly ? 'Loopback only' : 'Includes non-loopback addresses');
             this.detail(details, 'Processes', e.processes.map(p => `${p.name} (PID ${p.pid})`).join(', ') || 'Unknown');
@@ -76,12 +77,16 @@ export class PortsView extends SourceView {
             actions.append(copyButton(() => describePort(e), `Copy port ${e.port} details`, 'Copy details'));
             if (e.proto === 'tcp')
                 actions.append(this.openUrlButton(`http://localhost:${e.port}`, `Open localhost:${e.port} in browser`));
-            if (e.processes.length === 1 && proc.own) {
-                actions.append(this.actionButton({
-                    key: `ports:kill:${proc.pid}`, text: 'Kill', confirmText: 'Kill?',
-                    variant: 'danger', accessibleName: `Kill ${proc.name} (PID ${proc.pid})`,
-                    run: () => this.ctx.hub.sources.ports.kill(proc),
-                }));
+            if (e.processes.length === 1) {
+                this.loadDetails(key, actions, proc, (slot, own) => {
+                    if (own) {
+                        slot.append(this.actionButton({
+                            key: `ports:kill:${proc.pid}`, text: 'Kill', confirmText: 'Kill?',
+                            variant: 'danger', accessibleName: `Kill ${proc.name} (PID ${proc.pid})`,
+                            run: () => this.ctx.hub.sources.ports.kill(proc),
+                        }));
+                    }
+                });
             }
         });
     }

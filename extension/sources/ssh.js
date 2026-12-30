@@ -9,8 +9,8 @@ import GLib from 'gi://GLib';
 import {parseUsers, splitHostPort} from '../lib/sockets.js';
 import {CancelledError} from '../lib/scope.js';
 import {SourceError, actionResult} from '../lib/source.js';
-import {escalate, procInfo, signalBlocker, signalLadder} from '../lib/process.js';
-import {run, which} from '../lib/subprocess.js';
+import {canSignal, escalate, signalLadder} from '../lib/process.js';
+import {readText, run, which} from '../lib/subprocess.js';
 import {matchesQuery} from '../lib/format.js';
 
 const TTY_RE = /^(pts\/\d+|tty\d+)$/;
@@ -209,13 +209,14 @@ export function matchesSession(s, query) {
 
 export class SshSource {
     id = 'ssh';
+    refreshOnOpen = true;
 
     constructor(scope) {
         this._scope = scope;
         this._me = GLib.get_user_name();
     }
 
-    async fetch() {
+    async fetch({visible = true} = {}) {
         const who = which('who');
         const ss = which('ss');
         if (!who && !ss)
@@ -233,15 +234,21 @@ export class SshSource {
             session.own = session.user === this._me;
 
         const outgoing = s?.ok ? parseEstablished(s.stdout) : [];
+        if (!visible)
+            return {incoming, outgoing};
+        // Only the open SSH list needs targets and port forwards.
         await Promise.all(outgoing.map(async session => {
-            const info = await procInfo(session.pid, this._scope.cancellable);
-            session.own = signalBlocker(info, {expectComm: 'ssh'}) === null;
-            const {target, forwards} = info ? parseSshArgs(info.argv) : {target: null, forwards: []};
+            const args = await readText(`/proc/${session.pid}/cmdline`, this._scope.cancellable);
+            const {target, forwards} = parseSshArgs(args?.split('\0').filter(Boolean) ?? []);
             if (target)
                 session.target = target;
             session.forwards = forwards;
         }));
         return {incoming, outgoing};
+    }
+
+    fetchRow(session, cancellable) {
+        return canSignal(session.pid, cancellable, {expectComm: 'ssh'});
     }
 
     count(data) {

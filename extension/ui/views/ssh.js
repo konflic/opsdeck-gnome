@@ -33,7 +33,7 @@ export class SshView extends SourceView {
         const out = outgoing.filter(s => matchesSession(s, this.query));
 
         if (!inc.length && !out.length) {
-            this.emptyResult(list, 'network-idle-symbolic', 'No SSH sessions',
+            this.emptyResult(list, 'opsdeck-ssh', 'No SSH sessions',
                 'Remote logins to this machine and ssh connections you open appear here.');
             return;
         }
@@ -77,14 +77,13 @@ export class SshView extends SourceView {
             this.detail(details, 'Listen', f.type === 'R' ? title : listenAddress(f.listen));
             this.detail(details, 'Target', f.to ?? 'SOCKS proxy');
             this.detail(details, 'Via', `${session.target} · PID ${session.pid}`);
-            if (session.own)
-                this.detail(details, 'End', 'Closes this SSH session and all its tunnels.');
+            this.detail(details, 'End', 'Closes this SSH session and all its tunnels.');
             actions.append(copyButton(() => describeForward(f, session.target), 'Copy tunnel details', 'Copy details'));
             actions.append(copyButton(() => f.listen, 'Copy listen address', 'Copy listen'));
             const localPort = f.type === 'L' ? f.listen.match(/(\d+)$/)?.[1] : null;
             if (localPort)
                 actions.append(this.openUrlButton(`http://localhost:${localPort}`, `Open localhost:${localPort} in browser`));
-            actions.append(this._endButton(session, `${session.target} (closes its tunnels)`));
+            this._endAction(key, actions, session, `${session.target} (closes its tunnels)`);
         });
     }
 
@@ -113,8 +112,17 @@ export class SshView extends SourceView {
             }
             actions.append(copyButton(() => session.from ?? session.host, 'Copy host', 'Copy host'));
             actions.append(copyButton(() => title, 'Copy SSH target', 'Copy target'));
-            actions.append(this._endButton(session, title));
+            this._endAction(key, actions, session, title);
         });
+    }
+
+    _endAction(key, actions, session, title) {
+        if (session.direction === 'in') {
+            actions.append(this._endButton(session, title));
+            return;
+        }
+        this.loadDetails(key, actions, session, (slot, own) =>
+            slot.append(this._endButton({...session, own}, title)));
     }
 
     _endButton(session, title) {

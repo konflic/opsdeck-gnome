@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: MIT
 
+import Adw from 'gi://Adw?version=1';
+import GLib from 'gi://GLib';
+import Gtk from 'gi://Gtk?version=4.0';
+
 import {matchesQuery} from '../../lib/format.js';
 import {matchesContainer} from '../../sources/docker.js';
 import {button, copyButton, emptyState, hbox, label, vbox} from '../widgets.js';
@@ -57,7 +61,7 @@ export class DockerView extends SourceView {
         this._count.label = '';
         if (detailKind && !details) {
             list.append(emptyState({
-                iconName: detailError ? 'dialog-error-symbolic' : 'content-loading-symbolic',
+                iconName: detailError ? 'opsdeck-error' : 'opsdeck-loading',
                 title: detailError?.message ?? `Loading ${key}…`,
                 hint: detailError?.hint,
             }));
@@ -81,7 +85,7 @@ export class DockerView extends SourceView {
     _rows(list, rows, makeRow, title, hint = '') {
         this._count.label = String(rows.length);
         if (!rows.length) {
-            this.emptyResult(list, 'package-x-generic-symbolic', title, hint);
+            this.emptyResult(list, 'opsdeck-docker', title, hint);
             return;
         }
         for (const row of rows.slice(0, this._limit))
@@ -113,12 +117,60 @@ export class DockerView extends SourceView {
             this.detail(details, 'Digest', i.digest);
             this.detail(details, 'Created', i.created);
             this.detail(details, 'Size', i.size);
+            const copies = hbox();
             if (i.ref)
-                actions.append(copyButton(() => i.ref, 'Copy image reference', 'Copy reference'));
-            actions.append(copyButton(() => i.id, 'Copy image ID', 'Copy ID'));
+                copies.append(copyButton(() => i.ref, 'Copy image reference', 'Copy reference'));
+            copies.append(copyButton(() => i.id, 'Copy image ID', 'Copy ID'));
             if (i.digest)
-                actions.append(copyButton(() => i.digest, 'Copy image digest', 'Copy digest'));
+                copies.append(copyButton(() => i.digest, 'Copy image digest', 'Copy digest'));
+            details.append(copies);
+            const key = `docker:image:${i.id}`;
+            const sensitive = !this.ctx.isBusy(key);
+            actions.append(button({label: 'Start container', styleClass: 'suggested-action', sensitive,
+                onClick: () => this._imageDialog(i, key, false)}));
+            actions.append(button({label: 'Purge', styleClass: 'destructive-action', sensitive,
+                onClick: () => this._imageDialog(i, key, true)}));
         });
+    }
+
+    _imageDialog(image, key, purge) {
+        const target = image.ref || image.id;
+        const dialog = new Adw.MessageDialog({
+            transient_for: this.actor.get_root(), modal: true,
+            heading: purge ? 'Purge image?' : 'Start a new container?',
+            body: purge ? `Remove ${target}? Docker keeps other tags and layers still in use. Containers and volumes are preserved.`
+                : `Run ${image.name} (${image.shortId}) in the active Docker context with its default settings. Leave the command blank to use the image default.`,
+        });
+        let interactive, command;
+        if (!purge) {
+            const options = vbox();
+            command = new Gtk.Entry({placeholder_text: 'Optional command and arguments'});
+            options.append(command);
+            interactive = new Gtk.CheckButton({label: 'Run interactively in a terminal'});
+            options.append(interactive);
+            dialog.extra_child = options;
+        }
+        const action = purge ? 'purge' : 'start';
+        dialog.add_response('cancel', 'Cancel');
+        dialog.add_response(action, purge ? 'Purge' : 'Start container');
+        dialog.set_response_appearance(action, purge ? Adw.ResponseAppearance.DESTRUCTIVE : Adw.ResponseAppearance.SUGGESTED);
+        dialog.default_response = dialog.close_response = 'cancel';
+        dialog.connect('response', (_dialog, response) => {
+            const terminal = interactive?.active;
+            const text = command?.text.trim();
+            dialog.transient_for = null;
+            dialog.destroy();
+            if (response !== action)
+                return;
+            const docker = this.ctx.hub.sources.docker;
+            this.ctx.runAction(this.id, key, () => {
+                if (purge)
+                    return docker.purgeImage(image);
+                // Tokenize quoted arguments without evaluating a host shell.
+                return docker.runImage(image, terminal, text ? GLib.shell_parse_argv(text)[1] : []);
+            });
+        });
+        dialog.present();
     }
 
     _volumeRow(v) {
@@ -143,21 +195,22 @@ export class DockerView extends SourceView {
         const image = c.image.split('/').pop();
         info.append(label([c.project, image, ...c.ports].filter(Boolean).join(' · '), 'opsdeck-meta'));
         top.append(info);
-        const side = vbox({css_classes: ['opsdeck-row-side']});
-        side.append(label(c.status, `opsdeck-status opsdeck-state-${c.state}`));
-        const stats = c.running ? this.ctx.hub.state.docker.details?.get(c.id) : null;
-        if (stats)
-            side.append(label(`CPU ${stats.cpu} · ${stats.mem}`, 'opsdeck-meta opsdeck-stats'));
-        top.append(side);
+        top.append(label(c.status, `opsdeck-status opsdeck-state-${c.state}`));
         return this.expandable(c.id, c.name, top, (details, actions) => {
-            this.detail(details, 'ID', c.id);
+            const identity = hbox();
+            this.detail(identity, 'ID', c.id);
+            identity.append(copyButton(() => c.id, `Copy ID of ${c.name}`));
+            details.append(identity);
             this.detail(details, 'Image', c.image);
             this.detail(details, 'Project', c.project);
             this.detail(details, 'Created', c.created);
             this.detail(details, 'Networks', c.networks);
             this.detail(details, 'Published', c.ports.join(', ') || 'No published ports');
-            if (stats)
-                this.detail(details, 'Resources', `CPU ${stats.cpu} · RAM ${stats.mem} (${stats.memPct}%)`);
+            if (c.running) {
+                this.loadDetails(c.id, details, c, (slot, stats) => {
+                    this.detail(slot, 'Resources', `CPU ${stats.cpu} · RAM ${stats.mem} (${stats.memPct}%)`);
+                }, Math.floor(this.ctx.hub.state.docker.updatedAt / 8000));
+            }
             this._actions(actions, c);
         });
     }
@@ -181,7 +234,11 @@ export class DockerView extends SourceView {
         } else {
             actions.append(verb('start', 'Start', false));
         }
+        if (c.running || ['created', 'exited'].includes(c.state)) {
+            const text = c.running ? 'Attach' : 'Start interactively';
+            actions.append(opener('interactive', text, `${text} · Connect to the main process of ${c.name}`,
+                () => docker.interactive(c)));
+        }
         actions.append(opener('logs', 'Logs', `Follow logs of ${c.name}`, () => docker.openLogs(c)));
-        actions.append(copyButton(() => c.id, `Copy ID of ${c.name}`, 'Copy ID'));
     }
 }

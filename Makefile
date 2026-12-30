@@ -1,8 +1,9 @@
 UUID := $(shell python3 -c 'import json;print(json.load(open("extension/metadata.json"))["uuid"])')
 ZIP  := dist/$(UUID).shell-extension.zip
+DATA_HOME := $(or $(XDG_DATA_HOME),$(HOME)/.local/share)
 SRCS := $(shell find extension -type f ! -name gschemas.compiled)
 
-.PHONY: all lint test pack install uninstall smoke screenshots prefs log clean
+.PHONY: all lint test pack install install-icons uninstall smoke screenshots prefs log clean
 
 all: lint test pack
 
@@ -11,6 +12,8 @@ lint:
 
 test:
 	gjs -m tests/run.js
+	gjs -m tests/icons.js
+	timeout 10s gjs -m tests/channel.js
 	@# Terminal fallback, against fake launchers on a sandboxed PATH.
 	@set -e; d=$$(mktemp -d); trap 'rm -rf "$$d"' EXIT; \
 	printf '#!/bin/sh\necho "xdg-terminal-exec $$*" >> "%s/log"\nexit 1\n' "$$d" > "$$d/xdg-terminal-exec"; \
@@ -25,12 +28,16 @@ $(ZIP): $(SRCS)
 	gnome-extensions pack extension --force --out-dir dist \
 		--extra-source=lib --extra-source=sources --extra-source=ui --extra-source=icons
 
-install: pack
+install-icons:
+	gjs -m scripts/icons.js install "$(DATA_HOME)"
+
+install: pack install-icons
 	gnome-extensions install --force $(ZIP)
 	@echo "Installed $(UUID). On Wayland, log out and back in, then: gnome-extensions enable $(UUID)"
 
 uninstall:
 	gnome-extensions uninstall $(UUID)
+	gjs -m scripts/icons.js uninstall "$(DATA_HOME)"
 
 smoke: pack
 	scripts/smoke-test.sh $(ZIP)

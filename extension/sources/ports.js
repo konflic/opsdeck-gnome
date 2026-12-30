@@ -83,15 +83,11 @@ export class PortsSource {
             throw new CancelledError();
         if (!r.ok)
             throw new SourceError('error', r.stderr.trim() || 'ss failed');
-        const entries = parseListening(r.stdout);
+        return parseListening(r.stdout);
+    }
 
-        // Kill is only offered when a port has exactly one owning process,
-        // so only those need the (per-pid /proc) ownership check.
-        await Promise.all(entries.filter(e => e.processes.length === 1).map(async e => {
-            const p = e.processes[0];
-            p.own = await canSignal(p.pid, this._scope, {expectComm: p.name});
-        }));
-        return entries;
+    fetchRow(proc, cancellable) {
+        return canSignal(proc.pid, cancellable, {expectComm: proc.name});
     }
 
     count(entries, settings) {

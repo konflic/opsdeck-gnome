@@ -19,7 +19,6 @@ export function isSessionCritical(comm) {
  * @property {number} pid
  * @property {number} uid
  * @property {string} comm - kernel name, at most 15 chars (same as ss/top show)
- * @property {string[]} argv
  * @property {string} state - R, S, D, Z, ...
  */
 
@@ -27,7 +26,7 @@ export function isSessionCritical(comm) {
 export async function procInfo(pid, cancellable = null) {
     if (!Number.isInteger(pid) || pid <= 0)
         return null;
-    const [status, comm, cmdline] = await Promise.all(['status', 'comm', 'cmdline']
+    const [status, comm] = await Promise.all(['status', 'comm']
         .map(f => readText(`/proc/${pid}/${f}`, cancellable)));
     const uid = status?.match(/^Uid:\s+(\d+)/m);
     if (!uid)
@@ -36,7 +35,6 @@ export async function procInfo(pid, cancellable = null) {
         pid,
         uid: Number(uid[1]),
         comm: comm?.trim() ?? '',
-        argv: cmdline ? cmdline.split('\0').filter(Boolean) : [],
         state: status.match(/^State:\s+(\S)/m)?.[1] ?? '?',
     };
 }
@@ -67,8 +65,8 @@ export function signalBlocker(info, {expectComm} = {}) {
     return null;
 }
 
-export async function canSignal(pid, scope, opts = {}) {
-    return signalBlocker(await procInfo(pid, scope.cancellable), opts) === null;
+export async function canSignal(pid, cancellable, opts = {}) {
+    return signalBlocker(await procInfo(pid, cancellable), opts) === null;
 }
 
 /**

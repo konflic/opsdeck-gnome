@@ -8,12 +8,13 @@ import Pango from 'gi://Pango';
 import Gtk from 'gi://Gtk?version=4.0';
 
 import {banner, button, clear, emptyState, hbox, label, vbox} from '../widgets.js';
+import {RowDetails} from '../../lib/rowDetails.js';
 import {openUri} from '../../lib/subprocess.js';
 
 const ERROR_ICONS = {
-    'missing': 'dialog-question-symbolic',
-    'daemon': 'system-shutdown-symbolic',
-    'permission': 'changes-prevent-symbolic',
+    'missing': 'opsdeck-error',
+    'daemon': 'opsdeck-disabled',
+    'permission': 'opsdeck-lock',
 };
 
 /**
@@ -39,12 +40,13 @@ export class SourceView {
         this.ctx = ctx;
         this.id = id;
         this._expanded = new Set();
+        this._details = new RowDetails();
         this.actor = vbox({css_classes: ['opsdeck-view'], hexpand: true});
 
         this._toolbar = hbox({css_classes: ['opsdeck-toolbar'], hexpand: true, visible: false});
         if (searchHint) {
             this._entry = new Gtk.Entry({placeholder_text: searchHint, hexpand: true,
-                primary_icon_name: 'edit-find-symbolic'});
+                primary_icon_name: 'opsdeck-search'});
             this._entry.connect('changed', () => {
                 this.ctx.scrollTop();
                 this.render();
@@ -67,13 +69,26 @@ export class SourceView {
     }
 
     render() {
+        this._details.beginRender();
+        try {
+            this._renderList();
+        } finally {
+            this._details.endRender();
+        }
+    }
+
+    cancelDetails() {
+        this._details.clear();
+    }
+
+    _renderList() {
         const s = this.ctx.hub.state[this.id];
         clear(this._list);
 
         if (!s.enabled) {
             this._toolbar.visible = false;
             this._list.append(emptyState({
-                iconName: 'action-unavailable-symbolic',
+                iconName: 'opsdeck-disabled',
                 title: 'Module disabled',
                 actionLabel: 'Open Settings',
                 onAction: () => this.ctx.openPreferences(),
@@ -85,13 +100,13 @@ export class SourceView {
             this._toolbar.visible = false;
             if (s.error) {
                 this._list.append(emptyState({
-                    iconName: ERROR_ICONS[s.error.kind] ?? 'dialog-error-symbolic',
+                    iconName: ERROR_ICONS[s.error.kind] ?? 'opsdeck-error',
                     title: s.error.message,
                     hint: s.error.hint,
                     variant: 'error',
                 }));
             } else {
-                this._list.append(emptyState({iconName: 'content-loading-symbolic', title: 'Loading…'}));
+                this._list.append(emptyState({iconName: 'opsdeck-loading', title: 'Loading…'}));
             }
             return;
         }
@@ -114,24 +129,14 @@ export class SourceView {
 
     // Keep disclosure state across polls. Actions are siblings of the
     // summary button, so opening a row can never trigger a row action.
-    expandable(key, title, summary, populate, prefix = null) {
+    expandable(key, title, summary, populate) {
         const row = vbox({css_classes: ['opsdeck-row', 'opsdeck-expandable'], hexpand: true});
-        const arrow = new Gtk.Image();
         summary.add_css_class('opsdeck-summary-line');
-        summary.append(arrow);
         const toggle = new Gtk.Button({child: summary, css_classes: ['flat', 'opsdeck-summary'], hexpand: true});
-        if (prefix) {
-            const header = hbox({spacing: 0});
-            header.append(prefix);
-            header.append(toggle);
-            row.append(header);
-        } else {
-            row.append(toggle);
-        }
+        row.append(toggle);
         let details;
         const sync = () => {
             const open = this._expanded.has(key);
-            arrow.icon_name = open ? 'pan-down-symbolic' : 'pan-end-symbolic';
             toggle.tooltip_text = `${open ? 'Collapse' : 'Expand'} ${title}`;
             if (open) {
                 details = vbox({css_classes: ['opsdeck-details'], hexpand: true});
@@ -141,8 +146,10 @@ export class SourceView {
                 row.append(details);
                 row.add_css_class('checked');
             } else {
-                if (details)
+                if (details) {
+                    this._details.drop(key);
                     row.remove(details);
+                }
                 details = null;
                 row.remove_css_class('checked');
             }
@@ -154,6 +161,23 @@ export class SourceView {
         });
         sync();
         return row;
+    }
+
+    // Fetch extra data only from an expanded row. Keep its immediate
+    // controls available even if a process exits or a command fails.
+    loadDetails(key, box, item, populate, revision = this.ctx.hub.state[this.id].updatedAt) {
+        const slot = vbox({hexpand: !box.has_css_class('opsdeck-row-actions')});
+        box.append(slot);
+        slot.append(label('Loading details…', 'opsdeck-meta'));
+        const source = this.ctx.hub.sources[this.id];
+        this._details.request(key, revision, cancel => source.fetchRow(item, cancel), ({value, error}) => {
+            clear(slot);
+            if (error)
+                slot.append(label(error.message || 'Details unavailable', 'opsdeck-meta'));
+            else
+                populate(slot, value);
+            slot.visible = Boolean(slot.get_first_child());
+        });
     }
 
     detail(box, caption, value) {
@@ -181,8 +205,7 @@ export class SourceView {
      * @param {string} [o.busyText]
      * @param {string} o.accessibleName
      * @param {'danger'|'suggested'} [o.variant]
-     * @param {boolean} [o.opensWindow] - opens a browser/terminal: closes the
-     *   menu first and doesn't refresh the source afterwards
+     * @param {boolean} [o.opensWindow] - launches an external app without refreshing the source
      * @param {() => any} o.run - returns (a promise of) an actionResult
      */
     actionButton({key, text, iconName, confirmText, busyText = '…', accessibleName, variant,
@@ -207,7 +230,7 @@ export class SourceView {
 
     openUrlButton(url, accessibleName) {
         return this.actionButton({
-            key: `open:${url}`, iconName: 'web-browser-symbolic', accessibleName,
+            key: `open:${url}`, iconName: 'opsdeck-browser', accessibleName,
             opensWindow: true, run: () => openUri(url),
         });
     }

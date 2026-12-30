@@ -194,13 +194,19 @@ export function matchesContainer(c, query) {
     return matchesQuery(query, c.name, c.image, c.project, c.id, ...c.ports);
 }
 
+// Use the immutable local ID when starting, even if a tag has moved.
+export function runImageArgs(image, interactive, command = []) {
+    if (!/^sha256:[0-9a-f]{64}$/.test(image.id))
+        return null;
+    return ['run', '--pull=never', interactive ? '-it' : '--detach', image.id, ...command];
+}
+
 export class DockerSource {
     id = 'docker';
 
     // Settings that only change what's shown, not what's fetched.
     displayKeys = ['docker-show-stopped'];
-    // `docker stats --no-stream` samples for ~1-5s; don't repeat it too often.
-    detailsGapMs = 8000;
+    detailsRequireSelection = true;
 
     constructor(scope) {
         this._scope = scope;
@@ -214,16 +220,20 @@ export class DockerSource {
         if (kind === 'volumes')
             return parseVolumes(await this._list(['volume', 'ls']));
 
-        const docker = which('docker');
-        if (!docker)
-            return new Map();
-        const r = await run([docker, 'stats', '--no-stream', '--format', '{{json .}}'],
-            {cancellable: this._scope.cancellable, timeoutMs: 15000});
-        if (r.cancelled)
-            throw new CancelledError();
-        if (!r.ok)
-            throw new Error(r.stderr.trim().split('\n')[0] || 'docker stats failed');
-        return parseStats(r.stdout);
+        return null;
+    }
+
+    async fetchRow(container, cancellable) {
+        const docker = this._docker(container);
+        if (!docker || !container.running)
+            throw new Error('Container unavailable');
+        // Omitting the ID would sample every running container.
+        const r = await run([docker, 'stats', '--no-stream', '--format', '{{json .}}', container.id],
+            {cancellable, timeoutMs: 15000});
+        const stats = r.ok && parseStats(r.stdout).get(container.id);
+        if (!stats)
+            throw new Error('Resource usage unavailable');
+        return stats;
     }
 
     async fetch() {
@@ -268,6 +278,37 @@ export class DockerSource {
         return r.ok
             ? actionResult(true, `${verb} ${container.name}`)
             : actionResult(false, r.stderr.trim().split('\n')[0] || `docker ${verb} failed`);
+    }
+
+    async runImage(image, interactive, command) {
+        const docker = which('docker');
+        const args = runImageArgs(image, interactive, command);
+        if (!docker || !args)
+            return actionResult(false, 'Invalid Docker image');
+        if (interactive)
+            return launchInTerminal([docker, ...args], this._scope);
+        const r = await run([docker, ...args], {cancellable: this._scope.cancellable, timeoutMs: 30000});
+        return actionResult(r.ok, r.ok ? `Started container ${r.stdout.trim().slice(0, 12)}`
+            : r.stderr.trim() || 'Docker could not start the container');
+    }
+
+    async purgeImage(image) {
+        const target = image.ref || image.id;
+        // The confirmation may have been open while a tag was reassigned.
+        if (typeof target !== 'string' || !target || target.startsWith('-') || !(await this.fetchDetails('images')).some(i =>
+            i.id === image.id && i.ref === image.ref && i.digest === image.digest))
+            return actionResult(false, 'Image changed. Refresh and select the image again.');
+        const r = await run([which('docker'), 'image', 'rm', '--no-prune', '--', target],
+            {cancellable: this._scope.cancellable, timeoutMs: 60000});
+        return actionResult(r.ok, r.ok ? `Removed ${target}` : r.stderr.trim() || 'Docker could not remove this image');
+    }
+
+    interactive(container) {
+        if (container.running)
+            return this._inTerminal(container, docker => [docker, 'attach', '--sig-proxy=false', container.id]);
+        if (['created', 'exited'].includes(container.state))
+            return this._inTerminal(container, docker => [docker, 'start', '--attach', '--interactive', container.id]);
+        return actionResult(false, 'Container is not ready for an interactive session');
     }
 
     /** Open an interactive shell in the container in a terminal window. */

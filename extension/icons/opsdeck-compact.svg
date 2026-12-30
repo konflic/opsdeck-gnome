@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>OpsDeck</title>
+  <defs>
+    <linearGradient id="face" x2="0" y2="1">
+      <stop stop-color="#74caff"/>
+      <stop offset="1" stop-color="#4655df"/>
+    </linearGradient>
+  </defs>
+  <rect y="1" width="16" height="14" rx="3.5" fill="url(#face)"/>
+  <rect x="1.5" y="2.5" width="13" height="9" rx="2" fill="#102445"/>
+  <path d="M3 7.5h2L6.6 5l2 4.5L10.5 6l1 1.5H13" fill="none" stroke="#61ffce" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M3 13h5" stroke="#172c74" stroke-width="1.5"/>
+  <circle cx="12" cy="13" r="1" fill="#baffef"/>
+</svg>

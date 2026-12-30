@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Remove</title>
+  <defs>
+    <linearGradient id="face" x2="0" y2="1">
+      <stop stop-color="#ff8b67"/>
+      <stop offset="1" stop-color="#db2457"/>
+    </linearGradient>
+  </defs>
+  <path d="M2.5 5h11l-.9 9q-.1 1.5-2 1.5H5.4q-1.9 0-2-1.5z" fill="url(#face)"/>
+  <path d="M1 4V2.5h4L6 .7h4l1 1.8h4V4z" fill="#e8395d"/>
+  <path d="m6 7 .3 6M10 7l-.3 6" stroke="#fff4e9" stroke-width="1.4"/>
+</svg>

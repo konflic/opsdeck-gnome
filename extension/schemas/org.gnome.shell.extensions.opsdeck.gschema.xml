@@ -3,6 +3,10 @@
   <schema id="org.gnome.shell.extensions.opsdeck" path="/org/gnome/shell/extensions/opsdeck/">
 
     <!-- Top bar -->
+    <key name="week-starts-on-monday" type="b">
+      <default>true</default>
+      <summary>Start the panel calendar week on Monday</summary>
+    </key>
     <key name="custom-status-spacing" type="b">
       <default>false</default>
       <summary>Override horizontal padding of status area buttons</summary>
@@ -106,7 +110,7 @@
     <!-- Clipboard history is opt-in. No clipboard contents go into settings. -->
     <key name="enable-clipboard" type="b">
       <default>false</default>
-      <summary>Remember new text copies in memory</summary>
+      <summary>Remember text and local file references in memory</summary>
     </key>
     <key name="show-clipboard-counter" type="b">
       <default>false</default>
@@ -116,6 +120,10 @@
       <range min="1" max="100"/>
       <default>15</default>
       <summary>Maximum recent items, excluding pins</summary>
+    </key>
+    <key name="clipboard-hide-previews" type="b">
+      <default>false</default>
+      <summary>Hide all clipboard previews, including file names</summary>
     </key>
     <key name="clipboard-paused" type="b">
       <default>false</default>

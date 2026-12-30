@@ -26,11 +26,12 @@ trap '[[ -n "${SMOKE_LOG:-}" ]] && cp "$LOG" "$SMOKE_LOG" 2>/dev/null; rm -rf "$
 
 export HOME="$SANDBOX/home" XDG_DATA_HOME="$SANDBOX/data" XDG_CONFIG_HOME="$SANDBOX/config" \
        XDG_CACHE_HOME="$SANDBOX/cache" XDG_RUNTIME_DIR="$SANDBOX/run" XDG_STATE_HOME="$SANDBOX/state"
-mkdir -p "$HOME" "$XDG_RUNTIME_DIR"
+mkdir -p "$HOME/Desktop" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 
 # Same path a real install takes (this also compiles the GSettings schema).
 gnome-extensions install --force "$ZIP"
+gjs -m "$ROOT/scripts/icons.js" install "$XDG_DATA_HOME"
 cp -r "$ROOT/scripts/smoke-driver" "$XDG_DATA_HOME/gnome-shell/extensions/$DRIVER"
 
 cp "$ROOT/scripts/window-smoke.js" "$XDG_DATA_HOME/gnome-shell/extensions/$UUID/ui/main.js"
@@ -39,14 +40,52 @@ cat > "$HOME/bin/flatpak" <<'MOCK'
 #!/bin/sh
 case "$1" in
   list) if [ ! -e "$HOME/purge.log" ]; then
-      printf 'org.example.Demo\tx86_64\tstable\tuser\tflathub\tDemo\t1.0\t25 MB\torg.example.Platform\n'
+      printf 'org.example.Demo\tx86_64\tstable\tuser\tflathub\tDemo\t1.0\t25 MB\n'
   fi ;;
+  info) echo 'org.example.Platform' ;;
   uninstall) echo "$*" > "$HOME/purge.log" ;;
   *) exit 1 ;;
 esac
 MOCK
 chmod +x "$HOME/bin/flatpak"
+cat > "$HOME/bin/docker" <<'MOCK'
+#!/bin/sh
+if [ "$1" = stats ]; then
+    echo "$*" >> "$HOME/stats.log"
+    [ "$#" = 5 ] && [ "$5" = aaaaaaaaaaaa ] || exit 1
+    echo '{"ID":"aaaaaaaaaaaa","CPUPerc":"2%","MemUsage":"12MiB / 1024MiB","MemPerc":"1%"}'
+elif [ "$1 $2" = "image ls" ]; then
+    echo '{"ID":"sha256:1111111111111111111111111111111111111111111111111111111111111111","Repository":"sample","Tag":"latest","Digest":"<none>"}'
+elif [ "$1" != ps ]; then
+    echo "$*" >> "$HOME/docker.log"
+fi
+MOCK
+cat > "$HOME/bin/xdg-terminal-exec" <<'MOCK'
+#!/bin/sh
+[ "$1" = "$HOME/bin/docker" ] || exit 1
+shift
+echo "terminal $*" >> "$HOME/docker.log"
+echo "Launcher output"
+MOCK
+chmod +x "$HOME/bin/docker" "$HOME/bin/xdg-terminal-exec"
 export PATH="$HOME/bin:$PATH"
+
+# A noisy HTTP handler must never write to the window's JSON channel.
+mkdir -p "$XDG_DATA_HOME/applications" "$XDG_CONFIG_HOME"
+cat > "$HOME/bin/mock-browser" <<'MOCK'
+#!/bin/sh
+echo "$1" > "$HOME/browser.log"
+echo "Opened $1"
+MOCK
+chmod +x "$HOME/bin/mock-browser"
+cat > "$XDG_DATA_HOME/applications/opsdeck-browser.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=OpsDeck test browser
+Exec=$HOME/bin/mock-browser %u
+MimeType=x-scheme-handler/http;
+EOF
+printf '[Default Applications]\nx-scheme-handler/http=opsdeck-browser.desktop;\n' > "$XDG_CONFIG_HOME/mimeapps.list"
 
 export DASH_UUID=""
 if [[ -n "${OPSDECK_TEST_DASH:-}" ]]; then

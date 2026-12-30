@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Clipboard</title>
+  <defs>
+    <linearGradient id="face" x2="0" y2="1">
+      <stop stop-color="#ff9094"/>
+      <stop offset="1" stop-color="#e63577"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="1.5" width="12" height="14" rx="2.3" fill="url(#face)"/>
+  <rect x="4" y="4" width="8" height="9.5" rx="1" fill="#fffbef"/>
+  <rect x="5" y=".5" width="6" height="4" rx="1.4" fill="#8e245e"/>
+  <path d="M5.5 7h5M5.5 9h5M5.5 11H9" stroke="#bf4272" stroke-width="1.2"/>
+</svg>

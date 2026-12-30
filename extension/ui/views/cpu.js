@@ -17,12 +17,12 @@ export class CpuView extends TreeView {
 
     build(list, data) {
         const sort = this.ctx.settings.get_string('cpu-sort');
-        this.resetPage(sort);
-        const rows = this._tree ? processTree(data, this.query, sort, this._collapsed)
+        this.resetIfChanged(sort);
+        const rows = this._tree ? processTree(data, this.query, sort, this._collapsed, this._searchFolds)
             : this._flatRows(data, sort);
-        const page = this.pageRows(data, rows);
         if (!rows.length) {
-            this.emptyResult(list, 'system-run-symbolic', 'No processes');
+            this.showRows(data, rows);
+            this.emptyResult(list, 'opsdeck-cpu', 'No processes');
             return;
         }
         const header = hbox({css_classes: ['opsdeck-columns'], hexpand: true});
@@ -45,7 +45,7 @@ export class CpuView extends TreeView {
             header.append(b);
         }
         list.append(header);
-        this.appendPage(list, page, rows.length);
+        this.showRows(data, rows);
     }
 
     _flatRows(data, sort) {
@@ -75,22 +75,25 @@ export class CpuView extends TreeView {
         summary.append(label(formatBytes(p.rss), 'opsdeck-meta opsdeck-col-rss'));
         return this.expandable(p.key, `${p.command} PID ${p.pid}`, summary, (details, actions) => {
             this.detail(details, 'Process', `${p.command} · PID ${p.pid} · Parent ${p.parent}`);
-            if (p.childCount)
-                this.detail(details, 'Children', String(p.childCount));
-            this.detail(details, 'Owner', `${p.user} · UID ${p.uid}`);
-            this.detail(details, 'State', `${STATE[p.state] ?? p.state} · ${p.threads} thread${p.threads === 1 ? '' : 's'}`);
-            this.detail(details, 'Started', `${p.started} · ${p.seconds < 60 ? p.seconds + 's' : formatDuration(p.seconds * 1000)} ago`);
-            this.detail(details, 'CPU', `${cpu} ${p.average ? 'lifetime average' : 'current'} · ${p.time} total`);
-            this.detail(details, 'Memory', `${formatBytes(p.rss)} resident`);
+            this.branchDetails(details, p);
             actions.append(copyButton(() => String(p.pid), 'Copy process ID', 'Copy PID'));
             actions.append(copyButton(() => p.command, 'Copy process name', 'Copy name'));
-            if (p.own) {
-                actions.append(this.actionButton({
-                    key: `cpu:kill:${p.key}`, text: 'Kill', confirmText: 'Kill?', variant: 'danger',
-                    accessibleName: `Kill ${p.command} (PID ${p.pid})`,
-                    run: () => this.ctx.hub.sources.cpu.kill(p),
-                }));
-            }
-        }, this._tree ? this._branch(p) : null);
+            const kill = this.actionButton({
+                key: `cpu:kill:${p.key}`, text: 'Kill', confirmText: 'Kill?', variant: 'danger',
+                accessibleName: `Kill ${p.command} (PID ${p.pid})`,
+                run: () => this.ctx.hub.sources.cpu.kill(p),
+            });
+            kill.visible = false;
+            actions.append(kill);
+            this.loadDetails(p.key, details, p, (slot, info) => {
+                kill.visible = info.own;
+                this.detail(slot, 'Owner', `${p.user} · UID ${info.uid}`);
+                this.detail(slot, 'State', `${STATE[info.state] ?? info.state} · ${info.threads} thread${info.threads === 1 ? '' : 's'}`);
+                const age = info.seconds < 60 ? info.seconds + 's' : formatDuration(info.seconds * 1000);
+                this.detail(slot, 'Started', `${info.started} · ${age} ago`);
+                this.detail(slot, 'CPU', `${cpu} ${p.average ? 'lifetime average' : 'current'} · ${info.time} total`);
+                this.detail(slot, 'Memory', `${formatBytes(p.rss)} resident`);
+            });
+        });
     }
 }

@@ -25,7 +25,7 @@
 .opsdeck-heading { margin: 10px 0 3px; }
 .opsdeck-meta, .opsdeck-note { font-size: 0.91em; opacity: 0.73; }
 .opsdeck-port { min-width: 46px; }
-.opsdeck-details { padding: 12px 14px 14px; border-top: 1px solid alpha(currentColor, 0.1); }
+.opsdeck-details { padding: 0 14px 14px; }
 .opsdeck-detail-key { min-width: 94px; }
 .opsdeck-row-actions { margin-top: 6px; }
 .opsdeck-clip-row { padding: 6px 10px; }
@@ -39,10 +39,13 @@
 .opsdeck-col-cpu { min-width: 62px; font-weight: bold; }
 .opsdeck-col-rss { min-width: 74px; }
 .opsdeck-column { padding: 4px 0; }
-.opsdeck-columns { margin: 0 37px 0 13px; }
+.opsdeck-columns { margin: 0 13px; }
 .opsdeck-pinned, .opsdeck-chip-in { color: @accent_color; }
+.opsdeck-dot { color: #ef8752; }
 .opsdeck-state-running { color: @success_color; }
 .opsdeck-level-warn, .opsdeck-chip-out { color: @warning_color; }
 .opsdeck-level-critical progress { background: @error_bg_color; }
 .opsdeck-level-warn progress { background: @warning_bg_color; }
-.branch { min-width: 22px; min-height: 24px; padding: 2px; }
+.branch { padding: 2px 6px; min-height: 22px; }
+.disk-used { color: #3b7af7; }
+.disk-free { color: #21c4a1; }

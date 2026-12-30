@@ -20,7 +20,7 @@ SANDBOX="$(mktemp -d -t opsdeck-shots.XXXXXX)"
 trap 'rm -rf "$SANDBOX" 2>/dev/null || true' EXIT
 export HOME="$SANDBOX/home" XDG_DATA_HOME="$SANDBOX/data" XDG_CONFIG_HOME="$SANDBOX/config" \
        XDG_CACHE_HOME="$SANDBOX/cache" XDG_RUNTIME_DIR="$SANDBOX/run" XDG_STATE_HOME="$SANDBOX/state"
-mkdir -p "$HOME" "$XDG_RUNTIME_DIR" "$SANDBOX/raw" "$OUT"
+mkdir -p "$HOME/Desktop" "$XDG_RUNTIME_DIR" "$SANDBOX/raw" "$OUT"
 chmod 700 "$XDG_RUNTIME_DIR"
 
 gnome-extensions install --force "$ZIP"
@@ -54,7 +54,7 @@ const crop = (name, x = $left, y = $top, w = $width, h = $height) => {
     c.savev(\`\${out}/\${name}.png\`, 'png', [], []);
     return c;
 };
-const tabs = ['system', 'system-lower', 'ports', 'ssh', 'docker', 'clipboard', 'cpu', 'apt', 'flatpak', 'images', 'volumes'].map(t => crop(t));
+const tabs = ['system', 'system-lower', 'ports', 'ssh', 'docker', 'clipboard', 'cpu', 'apt', 'flatpak', 'images', 'volumes', 'sources'].map(t => crop(t));
 crop('panel', 1180, 0, 420, 34);
 const pick = [tabs[0], tabs[2], tabs[4]];
 const gap = 24, w = $width, h = $height;

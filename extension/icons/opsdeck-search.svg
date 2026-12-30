@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Search</title>
+  <path d="m9 9 5 5" stroke="#7552db" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="6.3" cy="6.3" r="5" fill="#9befff" fill-opacity=".7" stroke="#2688e0" stroke-width="2.2"/>
+  <path d="M4 6q.4-1.8 2-2" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="1.5"/>
+</svg>

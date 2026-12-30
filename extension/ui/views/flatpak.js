@@ -15,7 +15,7 @@ export class FlatpakView extends SourceView {
     build(list, apps) {
         const shown = apps.filter(a => matchesQuery(this.query, a.name, a.id, a.installation, a.origin, a.branch));
         if (!shown.length)
-            this.emptyResult(list, 'application-x-executable-symbolic', 'No Flatpak apps installed');
+            this.emptyResult(list, 'opsdeck-flatpak', 'No Flatpak apps installed');
         for (const app of shown) {
             const row = hbox({hexpand: true});
             const info = vbox({hexpand: true, spacing: 2});
@@ -29,7 +29,7 @@ export class FlatpakView extends SourceView {
                 this.detail(box, 'Installation', app.installation);
                 this.detail(box, 'Source', app.origin);
                 this.detail(box, 'Version', [app.version, app.branch, app.arch].filter(Boolean).join(' · '));
-                this.detail(box, 'Runtime', app.runtime);
+                this.loadDetails(app.key, box, app, (slot, runtime) => this.detail(slot, 'Runtime', runtime));
                 actions.append(copyButton(() => app.id, 'Copy app ID', 'Copy ID'));
                 const key = `purge:${app.key}`;
                 const busy = this.ctx.isBusy(key);

@@ -9,7 +9,8 @@ import System from 'system';
 
 import {formatAgo, formatDuration, matchesQuery, usageLevel} from '../extension/lib/format.js';
 import {isLoopback, parseUsers, splitHostPort} from '../extension/lib/sockets.js';
-import {ClipHistory, decodeText, MAX_BYTES, MAX_PINS, preview, textFormat} from '../extension/lib/clipboard.js';
+import {clipboardFormat, ClipHistory, decodeText, fileOffer, FILES, MAX_BYTES, MAX_PINS, parseFiles, preview,
+    textFormat} from '../extension/lib/clipboard.js';
 import {Emitter} from '../extension/lib/emitter.js';
 import {escalate, isGone, isSessionCritical, signalBlocker} from '../extension/lib/process.js';
 import {self} from '../extension/lib/subprocess.js';
@@ -17,14 +18,15 @@ import {Scope} from '../extension/lib/scope.js';
 import {Hub, SOURCE_IDS} from '../extension/lib/hub.js';
 import {cpuPercent, describeCmdline, formatBytes, formatRate, netRates, parseLoadavg, parseMeminfo, parseMounts, parseNetDev,
     parseNvidiaSmi, parseProcStat, parseTop, parseTopMem, parseUptime, pickCpuTemp} from '../extension/lib/procfs.js';
-import {treeRows} from '../extension/lib/tree.js';
+import {RowDetails} from '../extension/lib/rowDetails.js';
+import {BranchFolds, treeRows} from '../extension/lib/tree.js';
 import {packageForest} from '../extension/sources/apt.js';
-import {processRows, processTree, sortedProcesses} from '../extension/sources/cpu.js';
+import {processDetail, processRows, processTree, sortedProcesses} from '../extension/sources/cpu.js';
 import {parseFlatpaks, purgeArgs} from '../extension/sources/flatpak.js';
 import {describePort, matchesPort, parseListening, visiblePorts} from '../extension/sources/ports.js';
 import {matchesSession, parseEstablished, parseSshArgs, parseWho} from '../extension/sources/ssh.js';
 import {classifyDockerError, hostPortIndex, parseContainers, parseImages, parseLabels, parsePublished, parseStats, parseVolumes,
-    publishedPorts} from '../extension/sources/docker.js';
+    publishedPorts, runImageArgs} from '../extension/sources/docker.js';
 import {SystemSource} from '../extension/sources/system.js';
 
 const here = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
@@ -55,7 +57,25 @@ test('the deck provides the eight local modules', () => {
     eq(SOURCE_IDS, ['system', 'cpu', 'ports', 'ssh', 'docker', 'apt', 'flatpak', 'clipboard']);
 });
 
-test('APT shows a shared package once and preserves every dependency link', () => {
+test('Trees start folded, keep individual choices, and bulk actions apply to new parents', () => {
+    const data = [{key: 'a'}, {key: 'b', parent: 'a'}, {key: 'c', parent: 'b'}];
+    const folds = new BranchFolds();
+    const rows = () => treeRows(data, p => p.key, null, folds).map(p => p.key);
+    eq(rows(), ['a']);
+    folds.toggle('a');
+    eq(rows(), ['a', 'b']);
+    folds.setAll(false);
+    data.push({key: 'd', parent: 'c'});
+    eq(rows(), ['a', 'b', 'c', 'd']);
+    folds.toggle('b');
+    eq(rows(), ['a', 'b']);
+    folds.setAll(true);
+    eq(rows(), ['a']);
+    eq(treeRows(data, p => p.key, p => p.key === 'd', folds).length, 4);
+    eq(rows(), ['a']);
+});
+
+test('APT tree summaries show each package once and omit detail lists', () => {
     const packages = packageForest([
         {key: 'a', auto: false, dependencies: ['lib', 'b']},
         {key: 'b', auto: false, dependencies: ['lib']},
@@ -63,7 +83,7 @@ test('APT shows a shared package once and preserves every dependency link', () =
         {key: 'dep:i386', auto: true, dependencies: []},
     ]);
     eq(packages.map(p => p.parent), [null, null, 'a', 'lib']);
-    eq(packages[2].requiredBy, ['a', 'b']);
+    eq(packages.some(p => 'requiredBy' in p || 'dependencies' in p), false);
     const search = treeRows(packages, p => p.key, p => p.key === 'dep:i386', new Set(['a']));
     eq(search.map(p => [p.key, p.depth]), [['a', 0], ['lib', 1], ['dep:i386', 2]]);
 });
@@ -87,6 +107,7 @@ test('process tree sorts siblings, handles missing parents and reveals matching 
     eq(tree('', ['1']), [[8, 0], [1, 0]]);
     eq(tree('task4', ['1']), [[1, 0], [2, 1], [4, 2]]);
     eq(tree('missing', []), []);
+    eq(processTree(data, 'task4', 'cpu-desc', new Set(), new Set(['2'])).map(p => p.pid), [1, 2]);
     data.push({pid: 7, parent: 8, key: '7', cpu: 5});
     eq(new Set(tree('', []).map(([pid]) => pid)).size, data.length);
 });
@@ -121,11 +142,15 @@ test('Docker volumes retain scope, driver and Compose project without arbitrary 
 
 test('CPU keeps idle and multiword tasks, matches current samples and falls back to lifetime usage', () => {
     const rows = processRows([
-        '1 0 0 root 1 Ss 4500 700 00:00:11 0.1 Mon Dec 21 09:00:00 2026 systemd',
-        '27 1 1000 alex 5 Rl 1234 40 00:00:02 7.5 Mon Dec 21 09:11:00 2026 Test Worker',
+        '1 0 root 4500 0.1 Mon Dec 21 09:00:00 2026 systemd',
+        '27 1 alex 1234 7.5 Mon Dec 21 09:11:00 2026 Test Worker',
     ].join('\n'), 'PID USER PR NI VIRT RES SHR S %CPU %MEM TIME+ COMMAND\n27 alex 20 0 2g 1234 12 R 132.4 0.1 0:02.03 Test Worker');
     eq(rows.map(p => [p.command, p.cpu, p.average]), [['systemd', 0.1, true], ['Test Worker', 132.4, false]]);
-    eq([rows[1].threads, rows[1].parent, rows[1].rss, rows[1].state], [5, 1, 1234 * 1024, 'R']);
+    eq([rows[1].parent, rows[1].rss, 'threads' in rows[1], 'uid' in rows[1]], [1, 1234 * 1024, false, false]);
+    const line = '27 1000 5 Rl 40 00:00:02 Mon Dec 21 09:11:00 2026 Test Worker';
+    const details = processDetail(line, rows[1].key);
+    eq([details.threads, details.state, details.uid], [5, 'R', 1000]);
+    eq(processDetail(line.replace('09:11:00', '09:11:01'), rows[1].key), null);
     eq(sortedProcesses(rows, 'WORK', 'command-asc').map(p => p.pid), [27]);
     eq(sortedProcesses(rows, 'root', 'user-asc').map(p => p.pid), [1]);
 });
@@ -145,6 +170,45 @@ test('port details preserve both IPv4 and IPv6 endpoints', () => {
     const e = {proto: 'tcp', port: 80, hosts: ['127.0.0.1', '::1'], processes: []};
     eq(describePort(e), 'TCP 127.0.0.1:80, [::1]:80  unknown process');
     eq(matchesPort(e, '::1'), true);
+});
+
+test('clipboard round-trips local file groups without recording cuts, secrets or remote paths', () => {
+    const uris = 'file:///tmp/one%20file\r\nfile:///tmp/two\r\n';
+    const paths = '/tmp/one file\n/tmp/two';
+    eq(clipboardFormat(['text/plain', 'text/uri-list', FILES]), FILES);
+    eq(clipboardFormat(['text/plain', 'text/uri-list']), 'text/uri-list');
+    eq(clipboardFormat(['text/uri-list', 'application/x-kde-cutselection']), null);
+    eq(clipboardFormat([FILES, 'password']), null);
+    eq(parseFiles(FILES, 'copy\n' + uris), paths);
+    eq(parseFiles('text/uri-list', '# comment\n' + uris), paths);
+    eq(parseFiles(FILES, fileOffer(paths)), paths);
+    for (const bad of ['cut\n' + uris, 'copy\nfile:///tmp/bad%0Aname', 'copy\nfile://other/tmp/a',
+        'copy\nfile:///tmp/good\nhttps://example.test/a', 'copy\nfile:///tmp/%xx', 'copy\n'])
+        eq(parseFiles(FILES, bad), null);
+});
+
+test('clipboard redaction survives copying again and pinning, and distinguishes paths from plain text', () => {
+    const history = new ClipHistory(5);
+    history.add('/tmp/a', true);
+    const id = history.items[0].id;
+    history.toggleHidden(id);
+    history.togglePin(id);
+    history.add('/tmp/a');
+    history.add('/tmp/a', true);
+    eq(history.items.length, 2);
+    eq(history.previews(false).map(i => i.text), [undefined, '/tmp/a']);
+    eq(history.previews(true).some(i => 'text' in i), false);
+    eq(history.items[0].pinned, true);
+    history.toggleHidden(id);
+    eq(history.previews(false)[0].text, '/tmp/a');
+});
+
+test('Docker image runs use the selected local ID and only pass commands after the image', () => {
+    const id = 'sha256:' + 'a'.repeat(64);
+    eq(runImageArgs({id, ref: 'repo:latest'}, false), ['run', '--pull=never', '--detach', id]);
+    eq(runImageArgs({id}, true, ['echo', 'two words', '--privileged']),
+        ['run', '--pull=never', '-it', id, 'echo', 'two words', '--privileged']);
+    eq(runImageArgs({id: '--help'}, false), null);
 });
 
 test('clipboard accepts UTF-8 and checks all offered types for sensitive hints', () => {
@@ -562,6 +626,54 @@ async function asyncTests() {
     });
 
     {
+        const cache = new RowDetails();
+        const gate = deferred();
+        let calls = 0;
+        const seen = [];
+        const load = () => { calls++; return gate.p; };
+        cache.request('one', 1, load, () => seen.push('old widget'));
+        cache.beginRender();
+        cache.request('one', 1, load, result => seen.push(result.value));
+        cache.endRender();
+        gate.resolve('fresh');
+        await tick();
+        cache.request('one', 1, load, result => seen.push(result.value));
+        test('redraws reuse the same row lookup and update only the current widget', () => {
+            eq(calls, 1);
+            eq(seen, ['fresh', 'fresh']);
+        });
+        let token;
+        const slow = deferred();
+        cache.request('one', 2, cancel => { token = cancel; return slow.p; }, r => seen.push(r.value));
+        cache.beginRender();
+        cache.endRender();
+        slow.resolve('stale');
+        await tick();
+        test('hidden rows cancel work and discard late results', () => {
+            eq(token.is_cancelled(), true);
+            eq(seen.includes('stale'), false);
+        });
+    }
+
+    {
+        const cache = new RowDetails();
+        const gate = deferred();
+        const started = [];
+        for (const id of ['a', 'b', 'c', 'd']) {
+            cache.request(id, 1, () => {
+                started.push(id);
+                return gate.p;
+            }, () => {});
+        }
+        test('restoring expanded cards limits simultaneous lookups', () => eq(started, ['a', 'b']));
+        cache.drop('c');
+        gate.resolve('done');
+        await tick();
+        test('queued lookups skip rows that were closed while waiting', () => eq(started, ['a', 'b', 'd']));
+        cache.clear();
+    }
+
+    {
         const hubScope = new Scope();
         const calls = {fetch: 0, details: 0};
         let gate = deferred();
@@ -620,12 +732,17 @@ async function asyncTests() {
         const sc = new Scope();
         const gate = deferred();
         const sources = makeSources({fetch: async () => []});
-        sources.docker = {fetch: async () => [], count: () => 0,
-            fetchDetails: async kind => kind === 'images' ? gate.p : [kind]};
+        const requested = [];
+        sources.docker = {fetch: async () => [], count: () => 0, detailsRequireSelection: true,
+            fetchDetails: async kind => {
+                requested.push(kind);
+                return kind === 'images' ? gate.p : [kind];
+            }};
         const hub = new Hub(fakeSettings({'enable-docker': true}), sc, sources);
         hub.start();
         await tick();
         hub.setVisible('docker');
+        test('opening Docker does not request bulk container stats', () => eq(requested, []));
         hub.selectDetails('docker', 'images');
         hub.selectDetails('docker', 'volumes');
         await tick();

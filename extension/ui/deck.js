@@ -29,7 +29,7 @@ const MODULES = {
 };
 
 export class Deck {
-    constructor({hub, settings, scope, icon, send, window}) {
+    constructor({hub, settings, scope, send, window}) {
         this._hub = hub;
         this._settings = settings;
         this._scope = scope;
@@ -48,14 +48,18 @@ export class Deck {
         window.set_titlebar(header);
         this._heading = new Adw.WindowTitle({title: 'OpsDeck'});
         header.title_widget = this._heading;
-        this._refresh = button({iconName: 'view-refresh-symbolic', accessibleName: 'Refresh now',
+        this._refresh = button({iconName: 'opsdeck-refresh', accessibleName: 'Refresh now',
             onClick: () => hub.refresh(this._active)});
         header.pack_start(this._refresh);
-        header.pack_end(button({iconName: 'emblem-system-symbolic', accessibleName: 'OpsDeck settings',
+        header.pack_end(button({iconName: 'opsdeck-settings', accessibleName: 'OpsDeck settings',
             onClick: openPreferences}));
 
         this._overlay = new Adw.ToastOverlay();
         window.child = this._overlay;
+        window.connect('close-request', () => {
+            this._views[this._active]?.cancelDetails();
+            return false;
+        });
         const body = hbox({spacing: 0});
         this._overlay.child = body;
         const rail = vbox({css_classes: ['rail'], hexpand: false, spacing: 4, width_request: 176});
@@ -72,7 +76,7 @@ export class Deck {
             this._views[id] = new View(ctx);
             this._stack.add_named(this._views[id].actor, id);
             const line = hbox({hexpand: true});
-            line.append(Gtk.Image.new_from_gicon(icon(id)));
+            line.append(new Gtk.Image({icon_name: `opsdeck-${id}`, pixel_size: 20}));
             line.append(label(title, 'heading', {hexpand: true, ellipsize: 0}));
             const badge = label('', 'badge', {visible: false});
             line.append(badge);
@@ -81,6 +85,19 @@ export class Deck {
             rail.append(actor);
             this._navButtons[id] = {actor, badge};
         }
+        // Defer widget creation until GTK has finished updating its layout.
+        const scroll = this._scroll.vadjustment;
+        const maybeLoad = () => {
+            if (this._loadId || !this._views[this._active]?.loadMore)
+                return;
+            this._loadId = scope.timeout(0, () => {
+                this._loadId = 0;
+                if (scroll.page_size > 0 && scroll.upper - scroll.value - scroll.page_size < 300)
+                    this._views[this._active]?.loadMore?.();
+            });
+        };
+        scroll.connect('value-changed', maybeLoad);
+        scroll.connect('changed', maybeLoad);
         const saved = settings.get_string('last-tab');
         this._wanted = SOURCE_IDS.includes(saved) ? saved : 'system';
         this._syncNav();
@@ -105,6 +122,7 @@ export class Deck {
         const id = enabled(this._wanted) ? this._wanted : SOURCE_IDS.find(enabled) ?? this._wanted;
         if (id === this._active)
             return;
+        this._views[this._active]?.cancelDetails();
         if (this._active === 'clipboard') {
             this._views.clipboard.hideHistory();
             this._hub.state.clipboard.data = null;
@@ -166,7 +184,7 @@ export class Deck {
         this._renderSoon();
         try {
             const result = await fn();
-            if (!this._scope.disposed && (!result.ok || id === 'flatpak'))
+            if (!this._scope.disposed && (!result.ok || id === 'flatpak' || key.startsWith('docker:image:')))
                 this._overlay.add_toast(new Adw.Toast({title: result.message}));
         } catch (e) {
             if (!(e instanceof CancelledError) && !this._scope.disposed)

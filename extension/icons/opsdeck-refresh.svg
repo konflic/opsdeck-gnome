@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Refresh</title>
+  <defs>
+    <linearGradient id="face" x2="0" y2="1">
+      <stop stop-color="#258bea"/>
+      <stop offset="1" stop-color="#0fba9a"/>
+    </linearGradient>
+  </defs>
+  <path d="M2 7a6.1 6.1 0 0 1 11-2M14 9a6.1 6.1 0 0 1-11 2" fill="none" stroke="url(#face)" stroke-width="2.3" stroke-linecap="round"/>
+  <path d="M9 6.5h6v-6z" fill="#258bea"/>
+  <path d="M7 9.5H1v6z" fill="#0fba9a"/>
+</svg>

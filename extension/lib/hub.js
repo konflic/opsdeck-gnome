@@ -4,7 +4,9 @@
 // `hub.state[sourceId]` and listens for events; it never fetches.
 //
 // Source contract (duck-typed):
-//   fetch({force})          → data            required, cheap, runs on every poll
+//   fetch({force, visible}) → data            list or panel summary
+//   refreshOnOpen           refresh the summary when its tab becomes visible
+//   detailsRequireSelection skip tab-level detail fetches until a subview is selected
 //   count(data, settings)   → number          one of these two, for the top bar:
 //   gauge(data, settings)   → {value, unit, level} | null   (a % or °, not a count)
 //   watch(changed), unwatch()  optional, subscribe to changes instead of polling
@@ -105,7 +107,7 @@ export class Hub extends Emitter {
         if (this._visible === sourceId)
             return;
         this._visible = sourceId;
-        if (sourceId && this.sources[sourceId].visibleOnly)
+        if (sourceId && (this.sources[sourceId].visibleOnly || this.sources[sourceId].refreshOnOpen))
             this.refresh(sourceId, {force: true});
         else if (sourceId)
             this._refreshDetails(sourceId);
@@ -134,7 +136,7 @@ export class Hub extends Emitter {
         this.emit('loading', sourceId);
 
         try {
-            const data = await this.sources[sourceId].fetch({force});
+            const data = await this.sources[sourceId].fetch({force, visible: this._visible === sourceId});
             if (generation !== this._generation[sourceId] || this._scope.disposed)
                 return;
             Object.assign(sourceState, {data, error: null, updatedAt: Date.now()});
@@ -184,6 +186,8 @@ export class Hub extends Emitter {
         const source = this.sources[sourceId];
         const sourceState = this.state[sourceId];
         const tracker = this._details[sourceId];
+        if (source.detailsRequireSelection && !sourceState.detailKind)
+            return;
         const gap = sourceState.detailKind ? 1500 : source.detailsGapMs ?? DEFAULT_DETAILS_GAP_MS;
         if (!source.fetchDetails || !sourceState.enabled || tracker.inflight || this._scope.disposed || (!force && Date.now() - tracker.at < gap))
             return;
