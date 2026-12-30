@@ -113,6 +113,19 @@ export class NativePanel {
             const panel = Main.panel;
             bar.actor = panel;
             bar.style = panel.get_style();
+            // GNOME clears the panel's inline style as the overview closes.
+            bar.styleId = panel.connect('notify::style', () => {
+                if (bar.appliedStyle && !panel.get_style())
+                    panel.set_style(bar.appliedStyle);
+            });
+            // Hide the dash without breaking its Show Apps button or Shell shortcuts.
+            const dash = !Main.overview.isDummy && Main.overview.dash;
+            if (dash?.visible) {
+                bar.dash = dash;
+                bar.dashMin = dash.min_height_set ? dash.min_height : null;
+                bar.dashNatural = dash.natural_height_set ? dash.natural_height : null;
+                dash.hide();
+            }
             bar.boxes = [panel._leftBox, panel._centerBox, panel._rightBox];
             blocks.clock = [area.dateMenu.container];
             blocks.system = [area.quickSettings.container];
@@ -189,6 +202,8 @@ export class NativePanel {
         const p = this.profile;
         const height = p.height * this._scale;
         bar.y = monitor.y + (p.edge === 'Bottom' ? monitor.height - height : 0);
+        // The overview still measures the hidden dash. Reserve only the bottom bar.
+        bar.dash?.set_height(p.edge === 'Bottom' ? height : 0);
         const container = primary ? Main.layoutManager.panelBox : actor;
         container.set_position(monitor.x, bar.y);
         container.set_size(monitor.width, height);
@@ -225,7 +240,8 @@ export class NativePanel {
         if (bar.near !== near) {
             bar.near = near;
             const rgb = p.background.slice(1).match(/../gu).map(c => parseInt(c, 16));
-            bar.actor.set_style(`${bar.style ? bar.style + ';' : ''}height: ${p.height}px; background-color: rgba(${rgb.join(',')}, ${(near ? p.active : p.idle) / 100}); transition-duration: 300ms;`);
+            bar.appliedStyle = `${bar.style ? bar.style + ';' : ''}height: ${p.height}px; background-color: rgba(${rgb.join(',')}, ${(near ? p.active : p.idle) / 100}); transition-duration: 300ms;`;
+            bar.actor.set_style(bar.appliedStyle);
         }
         if (bar.clock) {
             const time = GLib.DateTime.new_now_local().format('%a %e %b  %H:%M');
@@ -258,6 +274,15 @@ export class NativePanel {
                 box.remove_style_class_name(bar.padding);
             if (bar.primary) {
                 const m = Main.layoutManager.primaryMonitor;
+                if (bar.dash) {
+                    bar.dash.set_height(-1);
+                    if (bar.dashMin !== null)
+                        bar.dash.min_height = bar.dashMin;
+                    if (bar.dashNatural !== null)
+                        bar.dash.natural_height = bar.dashNatural;
+                    bar.dash.show();
+                }
+                bar.actor.disconnect(bar.styleId);
                 bar.actor.set_style(bar.style);
                 if (m) {
                     Main.layoutManager.panelBox.set_position(m.x, m.y);

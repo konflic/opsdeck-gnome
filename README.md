@@ -11,6 +11,10 @@ Monitor your system, follow live logs, and manage containers and packages from t
   <img src="docs/screenshots/system.png" alt="OpsDeck showing CPU and network activity, memory, GPU usage and three disk tiles">
 </picture>
 
+## What’s new in [1.9.1](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.9.1)
+
+With the OpsDeck panel enabled, Activities, search and the [app grid](docs/screenshots/overview.png) show a single taskbar. Your panel keeps its styling when you return to the desktop. Turn off **Use OpsDeck panel** to restore GNOME’s dock.
+
 ## What’s new in [1.9.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.9.0)
 
 [Panel](docs/guide.md#panel) lets you arrange the taskbar, move the keyboard language switcher and customize favorite icons. Changes appear immediately. Use **Undo** to step back through up to 50 edits.
@@ -37,7 +41,7 @@ System detects USB drives as you plug them in. CPU and APT keep your place durin
 
 ## Install
 
-[Download the 1.9.0 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.9.0.zip), extract it, and run this in the extracted folder.
+[Download the 1.9.1 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.9.1.zip), extract it, and run this in the extracted folder.
 
 ```sh
 sh install.sh

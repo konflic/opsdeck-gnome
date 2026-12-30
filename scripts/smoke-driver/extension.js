@@ -53,6 +53,48 @@ function screenshot(name) {
     });
 }
 
+async function checkOverview(ext) {
+    const seat = global.backend?.get_default_seat?.() ?? Clutter.get_default_backend().get_default_seat();
+    const keys = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+    const pressA = async modifier => {
+        for (const key of [modifier, Clutter.KEY_a])
+            keys.notify_keyval(GLib.get_monotonic_time(), key, Clutter.KeyState.PRESSED);
+        for (const key of [Clutter.KEY_a, modifier])
+            keys.notify_keyval(GLib.get_monotonic_time(), key, Clutter.KeyState.RELEASED);
+        await sleep(600);
+    };
+    const dash = Main.overview.dash;
+    await pressA(Clutter.KEY_Control_L);
+    if (Main.overview.visible)
+        throw new Error('Ctrl+A unexpectedly opened the overview');
+    await pressA(Clutter.KEY_Super_L);
+    await screenshot('apps');
+    if (!Main.overview.visible || !dash.showAppsButton.checked)
+        throw new Error('Super+A did not open the app grid');
+    const gridDash = dash.mapped;
+    const search = Main.overview.searchEntry;
+    search.set_text('opsdeck');
+    search.grab_key_focus();
+    await pressA(Clutter.KEY_Control_L);
+    const selected = search.clutter_text.get_selection();
+    const searchDash = dash.mapped;
+    await screenshot('search');
+    search.set_text('');
+    Main.overview.hide();
+    await sleep(600);
+    Main.overview.show();
+    await sleep(650);
+    await screenshot('activities');
+    const activitiesDash = dash.mapped;
+    const panels = ext._native._bars.every(bar => bar.indicator.mapped && bar.tasks.actor.mapped);
+    Main.overview.hide();
+    await sleep(600);
+    const styled = Main.panel.get_style()?.includes('background-color');
+    if (gridDash || searchDash || activitiesDash || !panels || !styled || selected !== 'opsdeck')
+        throw new Error(`Overview failed: dash in grid=${gridDash}, search=${searchDash}, activities=${activitiesDash}, panels=${panels}, styled=${styled}, Ctrl+A=${selected}`);
+    console.log('SMOKE Single panel in app grid, search and Activities, Ctrl+A selection and panel styling passed');
+}
+
 async function checkLanguages(ext, profile, apply) {
     if (!GLib.get_user_config_dir().startsWith('/tmp/opsdeck-smoke.'))
         throw new Error('Expected an isolated keyboard configuration');
@@ -131,6 +173,7 @@ export default class SmokeDriver extends Extension {
                 if (Math.abs(y - (monitor.y + monitor.height - 32)) > 1 || !bar.indicator.mapped)
                     throw new Error('Wrong launch position or missing indicator after sign-in');
             }
+            await checkOverview(owner);
             owner._launcher.open();
             await waitForDashboard(owner._launcher);
             const task = owner._native._bars[0].tasks._buttons.find(b => b.app.get_id() === 'io.github.konflic.OpsDeck.desktop');
@@ -211,6 +254,12 @@ export default class SmokeDriver extends Extension {
             const profile = {enabled: true, height: 32, edge: 'Bottom', size: 22, padding: 3, idle: 0, active: 80,
                 background: '#151219', icons: 'Full color', deck: 'Compact', marker: 'Dash', secondary: true, previews: true,
                 groups: [['clock'], ['apps'], ['deck', 'tray', 'system'], ['grid', 'overview', 'desktop']]};
+            const dash = Main.overview.dash;
+            const checkDash = height => {
+                // Preferred height also includes theme margins.
+                if (dash.visible || !dash.natural_height_set || dash.natural_height !== height)
+                    throw new Error(`Expected the hidden dash to reserve ${height}px`);
+            };
             const parent = Main.panel.statusArea.dateMenu.container.get_parent();
             const check = () => {
                 if (!ext._native || ext._native._bars.length !== 2)
@@ -228,6 +277,7 @@ export default class SmokeDriver extends Extension {
                     if (!bar.indicator.mapped || !tasks.actor.mapped)
                         throw new Error('Launcher or taskbar missing');
                 }
+                checkDash(32);
                 if (!Main.panel._leftBox.contains(Main.panel.statusArea.dateMenu.container))
                     throw new Error('Missing clock');
             };
@@ -241,6 +291,7 @@ export default class SmokeDriver extends Extension {
                 return;
             }
             check();
+            await checkOverview(ext);
             if (ext._native.profile.groups.flat().includes('language'))
                 await checkLanguages(ext, profile, apply);
             settings.set_string('last-tab', 'system');
@@ -270,10 +321,18 @@ export default class SmokeDriver extends Extension {
             if (ext._native || Main.layoutManager.panelBox.y !== Main.layoutManager.primaryMonitor.y ||
                 Main.panel.statusArea.dateMenu.container.get_parent() !== parent)
                 throw new Error('Panel restoration failed');
+            Main.overview.show();
+            await sleep(650);
+            await screenshot('restored');
+            if (!dash.mapped || dash.min_height_set || dash.natural_height_set)
+                throw new Error('Switching off the panel did not restore the GNOME dash');
+            Main.overview.hide();
+            await sleep(600);
             apply({...profile, icons: 'Symbolic', edge: 'Top', height: 26, size: 18});
             await sleep(450);
             if (!ext._native || Main.layoutManager.panelBox.y !== Main.layoutManager.primaryMonitor.y)
                 throw new Error('Top position failed');
+            checkDash(0);
             const native = ext._native;
             const taskbar = native._bars[0].tasks;
             apply(profile);
@@ -310,14 +369,17 @@ export default class SmokeDriver extends Extension {
             }
             launcher.window.delete(global.get_current_time());
             await sleep(700);
+            checkDash(37);
             if (ext._native?.profile.height !== 37 || launcher.window)
                 throw new Error('Closing the dashboard lost the live edit');
             await Main.extensionManager.disableExtension(TARGET);
             await sleep(800);
-            if (Main.layoutManager.panelBox.y !== Main.layoutManager.primaryMonitor.y)
+            if (Main.layoutManager.panelBox.y !== Main.layoutManager.primaryMonitor.y ||
+                !dash.visible || dash.min_height_set || dash.natural_height_set)
                 throw new Error('Native layout survived disable');
             await Main.extensionManager.enableExtension(TARGET);
             await sleep(800);
+            checkDash(37);
             if (Main.extensionManager.lookup(TARGET).stateObj._native?.profile.height !== 37)
                 throw new Error('Saved live layout missing after re-enable');
             console.log('SMOKE Native layout, live edits on two displays, taskbar, switch, restore and reload passed');
