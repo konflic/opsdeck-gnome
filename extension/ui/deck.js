@@ -7,11 +7,13 @@ import {CancelledError} from '../lib/scope.js';
 import {ConfirmTracker} from './confirm.js';
 import {button, hbox, label, vbox} from './widgets.js';
 import {AptView} from './views/apt.js';
+import {AutostartView} from './views/autostart.js';
 import {ClipboardView} from './views/clipboard.js';
 import {CpuView} from './views/cpu.js';
 import {DockerView} from './views/docker.js';
 import {FlatpakView} from './views/flatpak.js';
 import {LogsView} from './views/logs.js';
+import {PanelView} from './views/panel.js';
 import {PortsView} from './views/ports.js';
 import {SshView} from './views/ssh.js';
 import {SystemView} from './views/system.js';
@@ -20,12 +22,14 @@ const MODULES = {
     system: ['System', 'This Machine', SystemView],
     cpu: ['CPU', 'CPU · Processes', CpuView],
     logs: ['Logs', 'System Logs', LogsView],
+    autostart: ['Autostart', 'Startup Applications', AutostartView],
     ports: ['Ports', 'Listening Ports', PortsView],
     ssh: ['SSH', 'SSH Sessions', SshView],
     docker: ['Docker', 'Docker', DockerView],
     apt: ['APT', 'APT Packages', AptView],
     flatpak: ['Flatpak', 'Flatpak Apps', FlatpakView],
     clipboard: ['Clipboard', 'Clipboard', ClipboardView],
+    panel: ['Panel', 'Panel', PanelView],
 };
 
 const MODULE_IDS = Object.keys(MODULES);
@@ -39,7 +43,8 @@ export class Deck {
         this._confirm = new ConfirmTracker(scope, settings, () => this._renderSoon());
         const openPreferences = () => send({type: 'settings'});
         const ctx = {
-            hub, settings, scope, window, openPreferences,
+            hub, settings, scope, window, send, openPreferences,
+            toast: title => this._overlay.add_toast(new Adw.Toast({title: title.replaceAll('&', '&amp;').replaceAll('<', '&lt;')})),
             confirm: this._confirm,
             scrollTop: () => { this._scroll.vadjustment.value = 0; },
             isBusy: key => this._busy.has(key),
@@ -51,7 +56,7 @@ export class Deck {
         this._heading = new Adw.WindowTitle({title: 'OpsDeck'});
         header.title_widget = this._heading;
         this._refresh = button({iconName: 'opsdeck-refresh', accessibleName: 'Refresh now',
-            onClick: () => this._active === 'logs' ? this._views.logs.refresh() : hub.refresh(this._active)});
+            onClick: () => this._views[this._active].refresh ? this._views[this._active].refresh() : hub.refresh(this._active)});
         header.pack_start(this._refresh);
         header.pack_end(button({iconName: 'opsdeck-settings', accessibleName: 'OpsDeck settings',
             onClick: openPreferences}));
@@ -61,7 +66,8 @@ export class Deck {
         const body = hbox({spacing: 0});
         this._overlay.child = body;
         const rail = vbox({css_classes: ['rail'], hexpand: false, spacing: 4, width_request: 176});
-        body.append(rail);
+        body.append(new Gtk.ScrolledWindow({hscrollbar_policy: Gtk.PolicyType.NEVER, child: rail,
+            width_request: 176, hexpand: false}));
         body.append(new Gtk.Separator({orientation: Gtk.Orientation.VERTICAL}));
         this._scroll = new Gtk.ScrolledWindow({hscrollbar_policy: Gtk.PolicyType.NEVER, hexpand: true, vexpand: true});
         this._stack = new Gtk.Stack({hhomogeneous: false, vhomogeneous: false});
@@ -145,7 +151,7 @@ export class Deck {
         this._active = id;
         for (const [key, {actor}] of Object.entries(this._navButtons))
             actor[key === id ? 'add_css_class' : 'remove_css_class']('selected');
-        this._refresh.visible = id !== 'clipboard' && id !== 'apt';
+        this._refresh.visible = id !== 'clipboard' && id !== 'apt' && id !== 'panel';
         this._heading.title = MODULES[id][1];
         this._stack.visible_child_name = id;
         this._scroll.vadjustment.value = 0;
@@ -187,7 +193,7 @@ export class Deck {
             subtitle = 'Disabled';
         else if (this._active === 'clipboard')
             subtitle = s.data?.paused ? 'Capture paused' : 'In memory · Click to copy';
-        else if (this._active !== 'logs' && !s.updatedAt)
+        else if (s.shared && !s.updatedAt)
             subtitle = s.error ? 'Unavailable' : 'Loading…';
         this._heading.subtitle = subtitle;
     }

@@ -16,6 +16,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {missingTool} from './lib/availability.js';
 import {Hub} from './lib/hub.js';
+import {readProfile} from './lib/panelLayout.js';
 import {Scope} from './lib/scope.js';
 import {scheduleUpdates} from './lib/updates.js';
 import {AptSource} from './sources/apt.js';
@@ -27,6 +28,7 @@ import {PortsSource} from './sources/ports.js';
 import {SshSource} from './sources/ssh.js';
 import {SystemSource} from './sources/system.js';
 import {PanelCalendars} from './ui/calendar.js';
+import {NativePanel} from './ui/nativePanel.js';
 import {watchPanels} from './ui/panels.js';
 import {WindowLauncher} from './ui/launcher.js';
 import {OpsDeckIndicator} from './ui/indicator.js';
@@ -52,12 +54,20 @@ export default class OpsDeckExtension extends Extension {
         this._extras = new Map();
         this._calendars = new PanelCalendars(this._settings);
         this._stopWatchingPanels = watchPanels(panels => {
-            this._syncPanels(panels);
+            this._panels = panels;
+            this._rebuild();
             this._calendars.sync(panels);
         });
-        this._spacingSignals = ['custom-status-spacing', 'status-padding'].map(key =>
-            this._settings.connect(`changed::${key}`, () => this._syncSpacing()));
-        this._syncSpacing();
+        this._panelSignals = ['custom-status-spacing', 'status-padding', 'show-panel-counters', 'enable-panel', 'panel-profile']
+            .map(key => this._settings.connect(`changed::${key}`, () => {
+                // A single edit can also change the shared indicator preferences.
+                if (!this._panelUpdate) {
+                    this._panelUpdate = this._scope.timeout(0, () => {
+                        this._panelUpdate = 0;
+                        this._rebuild(true);
+                    });
+                }
+            }));
         this._aptTreeSignal = this._settings.connect('changed::apt-tree', () =>
             this._hub.refresh('apt', {force: true}));
         this._hub.start();
@@ -71,6 +81,35 @@ export default class OpsDeckExtension extends Extension {
             launcher: this._launcher, primary, compact});
     }
 
+    _rebuild(settingsOnly = false) {
+        this._panelError = '';
+        try {
+            const p = readProfile(this._settings);
+            const enabled = p.enabled && this._settings.get_boolean('enable-panel') && !global.dashToPanel;
+            if (settingsOnly && enabled && this._native?.updateAppearance(p)) {
+                this._launcher.panelStatus();
+                return;
+            }
+            this._native?.destroy();
+            this._native = null;
+            this._clearSpacing();
+            if (enabled) {
+                this._native = new NativePanel(p);
+                this._native.add(Main.layoutManager.primaryMonitor, this._indicator, true);
+            }
+            this._syncPanels(this._panels);
+            this._native?.start();
+        } catch (e) {
+            this._panelError = 'Panel could not start. Restored the GNOME layout.';
+            console.error('[OpsDeck] Native panel failed', e);
+            this._native?.destroy();
+            this._native = null;
+            this._syncPanels(this._panels);
+        }
+        this._syncSpacing();
+        this._launcher.panelStatus();
+    }
+
     _syncPanels(panels) {
         for (const indicator of [...this._extras.values()])
             indicator.destroy();
@@ -79,7 +118,8 @@ export default class OpsDeckExtension extends Extension {
             if (monitor.index === main)
                 continue;
             let panel = panels.get(monitor.index);
-            let button = this._addIndicator(false, !panel);
+            const native = this._native?.profile.secondary;
+            let button = this._addIndicator(false, !panel && !native);
             if (panel) {
                 try {
                     panel.addToStatusArea(this.uuid, button);
@@ -91,7 +131,9 @@ export default class OpsDeckExtension extends Extension {
             }
             this._extras.set(monitor.index, button);
             button.connect('destroy', () => this._extras.delete(monitor.index));
-            if (!panel) {
+            if (native) {
+                this._native.add(monitor, button, false);
+            } else if (!panel) {
                 // Stock GNOME has no secondary panel. Keep a single small
                 // launcher at that screen's edge, hidden over fullscreen apps.
                 const size = Main.panel.height || 32;
@@ -107,7 +149,7 @@ export default class OpsDeckExtension extends Extension {
     // restores theme padding without overwriting another extension's styles.
     _syncSpacing() {
         this._clearSpacing();
-        if (!this._settings.get_boolean('custom-status-spacing'))
+        if (this._native || !this._settings.get_boolean('custom-status-spacing'))
             return;
         this._spacingClass = `opsdeck-padding-${this._settings.get_int('status-padding')}`;
         Main.panel._rightBox.add_style_class_name(this._spacingClass);
@@ -121,14 +163,17 @@ export default class OpsDeckExtension extends Extension {
 
     disable() {
         // Cancel I/O and timers first so nothing calls back into torn-down UI.
+        this._panelUpdate = this._scope.clear(this._panelUpdate);
         this._scope.dispose();
+        this._native?.destroy();
+        this._native = null;
         this._stopWatchingPanels();
         this._calendars.destroy();
         this._calendars = null;
         for (const button of [...this._extras.values()])
             button.destroy();
         this._launcher.destroy();
-        this._spacingSignals.forEach(id => this._settings.disconnect(id));
+        this._panelSignals.forEach(id => this._settings.disconnect(id));
         this._settings.disconnect(this._aptTreeSignal);
         this._clearSpacing();
         this._indicator.destroy();

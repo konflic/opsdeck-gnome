@@ -16,6 +16,7 @@ import {escalate, isGone, isSessionCritical, signalBlocker} from '../extension/l
 import {self} from '../extension/lib/subprocess.js';
 import {Scope} from '../extension/lib/scope.js';
 import {updateDue} from '../extension/lib/updates.js';
+import {defaults, moveBlock, readProfile, serializeProfile, validateProfile} from '../extension/lib/panelLayout.js';
 import {missingTool} from '../extension/lib/availability.js';
 import {Hub, SOURCE_IDS} from '../extension/lib/hub.js';
 import {cpuPercent, describeCmdline, diskInventory, formatBytes, formatRate, netRates, parseLoadavg, parseMeminfo, parseMounts, parseNetDev,
@@ -55,6 +56,61 @@ function eq(actual, expected, what = '') {
 }
 
 // ── lib ───────────────────────────────────────────────────────────────────
+test('panel edits keep the original layout intact and fit icons to the panel', () => {
+    const saved = defaults();
+    const draft = moveBlock(saved, 'apps', 0, 0);
+    eq(saved.groups[0], ['clock']);
+    eq(draft.groups.slice(0, 2), [['apps', 'clock'], []]);
+    const overrides = {'org.gnome.Terminal.desktop': 'utilities-terminal'};
+    const small = validateProfile({...draft, height: 26, size: 42, overrides});
+    eq(small.size, 20);
+    eq(small.overrides, overrides);
+    eq(saved.enabled, false);
+});
+
+test('keyboard language follows the old status block and saves independent moves across upgrades', () => {
+    const load = raw => readProfile({get_string: () => raw, get_boolean: () => false});
+    const old = {...defaults(), groups: [['deck', 'clock'], ['apps'], ['tray', 'system'], ['grid', 'overview', 'desktop']]};
+    const saved = load(JSON.stringify(old));
+    eq(saved.groups[2], ['tray', 'language', 'system']);
+    eq(saved.groups[0], ['deck', 'clock']);
+    for (const zone of [0, 1, 2, 3]) {
+        const moved = moveBlock(saved, 'language', zone, 1);
+        const raw = serializeProfile(moved);
+        eq(JSON.parse(raw).groups, old.groups);
+        eq(load(raw).groups, moved.groups);
+    }
+    const hidden = {...old, groups: [['deck', 'clock'], ['apps'], ['system'], ['tray', 'grid', 'overview', 'desktop']]};
+    eq(load(JSON.stringify(hidden)).groups[3][1], 'language');
+});
+
+test('panel refuses missing or repeated blocks, hidden controls and invalid styles', () => {
+    const p = defaults();
+    for (const attempt of [
+        () => moveBlock(p, 'deck', 3),
+        () => moveBlock(p, 'system', 3),
+        () => validateProfile({...p, groups: [['clock'], ['clock'], ...p.groups.slice(2)]}),
+        () => validateProfile({...p, background: '#000000; color: red'}),
+        () => validateProfile({...p, padding: -1}),
+        () => validateProfile({...p, overrides: {'launcher.desktop': '/tmp/icon.svg'}}),
+    ]) {
+        let rejected = false;
+        try {
+            attempt();
+        } catch {
+            rejected = true;
+        }
+        eq(rejected, true);
+    }
+});
+
+test('panel uses the saved layout and honors existing spacing and counter settings', () => {
+    const settings = {get_boolean: () => true, get_int: () => 6,
+        get_string: () => JSON.stringify({...defaults(), enabled: true, edge: 'Top'})};
+    const p = readProfile(settings);
+    eq([p.enabled, p.edge, p.padding, p.deck], [true, 'Top', 6, 'Counters']);
+});
+
 test('Shell manages eight shared sources separately from the window journal', () => {
     eq(SOURCE_IDS, ['system', 'cpu', 'ports', 'ssh', 'docker', 'apt', 'flatpak', 'clipboard']);
 });

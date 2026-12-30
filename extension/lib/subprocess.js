@@ -6,12 +6,31 @@
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
+import GioUnix from 'gi://GioUnix';
 
 import {actionResult} from './source.js';
 
 Gio._promisify(Gio.Subprocess.prototype, 'communicate_utf8_async');
 Gio._promisify(Gio.Subprocess.prototype, 'wait_async');
 Gio._promisify(Gio.File.prototype, 'load_contents_async');
+
+// GJS 1.80 can wrap Subprocess pipes as deprecated Gio.Unix* types when
+// GTK or Shell is loaded. Wrap the owned descriptors explicitly instead.
+export function spawnPiped(argv, {duplex = false, onExit} = {}) {
+    const flags = GLib.SpawnFlags.SEARCH_PATH | GLib.SpawnFlags.CLOEXEC_PIPES |
+        GLib.SpawnFlags.DO_NOT_REAP_CHILD | (duplex ? GLib.SpawnFlags.CHILD_INHERITS_STDERR :
+            GLib.SpawnFlags.STDIN_FROM_DEV_NULL | GLib.SpawnFlags.STDERR_TO_DEV_NULL);
+    const [, pid, stdin, stdout] = GLib.spawn_async_with_pipes(null, argv, null, flags, null);
+    GLib.child_watch_add(GLib.PRIORITY_DEFAULT, pid, (child, status) => {
+        GLib.spawn_close_pid(child);
+        onExit?.(status === 0);
+    });
+    return {
+        pid,
+        input: new GioUnix.InputStream({fd: stdout, close_fd: true}),
+        output: duplex ? new GioUnix.OutputStream({fd: stdin, close_fd: true}) : null,
+    };
+}
 
 // gnome-shell's PATH can be narrower than a login shell's.
 const FALLBACK_DIRS = ['/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'];

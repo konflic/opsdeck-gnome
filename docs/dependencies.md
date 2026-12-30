@@ -26,7 +26,9 @@ OpsDeck checks local tools when it starts and when you open, refocus or refresh 
 | Docker | The `docker` client enables the view. Connection and permission errors appear inside it. Interactive actions also need a terminal. |
 | Flatpak | The `flatpak` client enables the view even with no apps installed. |
 | Clipboard | GNOME Shell clipboard APIs. Opt in under Modules. |
-| Multiple monitors | Uses Dash to Panel when present. Otherwise OpsDeck provides its own secondary indicators. |
+| Autostart | GIO and GLib read desktop entries on demand. No additional startup process runs. |
+| Panel | GNOME Shell supplies the taskbar, favorites and window APIs. The editor uses GTK and GioUnix. |
+| Multiple monitors | The OpsDeck panel can repeat on each display. With the standard bar, OpsDeck adds secondary indicators. An optional bridge supports existing Dash to Panel installations. |
 
 Terminal actions support GNOME Terminal on Ubuntu 24.04 and `xdg-terminal-exec` and Ptyxis on Ubuntu 26.04.
 
@@ -46,4 +48,4 @@ The helper verifies the ZIP against GitHub’s SHA-256 digest and checks the ext
 - `make screenshots` captures the window in a separate GNOME session with sample data.
 - `npm ci` and `make lint` run ESLint.
 
-The Makefile uses Python 3 to read metadata. The desktop tests require Bash, `dbus-run-session` and a working headless GNOME Shell. The 1.8.0 desktop tests ran on GNOME Shell 46, including simultaneous log windows and a burst of 2,050 messages. Version 1.5.1 was also tested on GNOME Shell 50.
+The Makefile uses Python 3 to read metadata. The desktop tests require Bash, `dbus-run-session` and a working headless GNOME Shell. The 1.9.0 development build passed desktop tests on GNOME Shell 46 and 50.1, including panel activation at sign-in, live layout changes, Undo and Autostart edits in a temporary configuration folder.

@@ -12,6 +12,7 @@ import {Channel} from '../lib/channel.js';
 import {SOURCE_IDS} from '../lib/hub.js';
 import {Scope} from '../lib/scope.js';
 import {AptSource} from '../sources/apt.js';
+import {AutostartSource} from '../sources/autostart.js';
 import {CpuSource} from '../sources/cpu.js';
 import {DockerSource} from '../sources/docker.js';
 import {FlatpakSource} from '../sources/flatpak.js';
@@ -23,17 +24,20 @@ import {Deck} from './deck.js';
 const APP_ID = 'io.github.konflic.OpsDeck';
 const dir = Gio.File.new_for_uri(import.meta.url).get_parent().get_parent();
 
+const LOCAL = ['logs', 'autostart', 'panel'];
+
 function model(settings, scope, send) {
     // Shell polls summaries. The GTK process loads open rows and runs actions
     // locally. Only IDs are sent back for operations on Shell's clipboard.
     const clipboard = Object.fromEntries(['copy', 'remove', 'clear', 'togglePin', 'toggleHidden'].map(action =>
         [action, id => send({type: 'clipboard', action, id})]));
     return {
-        state: Object.fromEntries([...SOURCE_IDS, 'logs'].map(id => [id, {enabled: settings.get_boolean(`enable-${id}`) && !missingTool(id),
+        state: Object.fromEntries([...SOURCE_IDS, ...LOCAL].map(id => [id, {shared: SOURCE_IDS.includes(id),
+            enabled: settings.get_boolean(`enable-${id}`) && !missingTool(id),
             data: null, details: null, detailKind: null}])),
-        sources: {clipboard, logs: new LogsSource(), apt: new AptSource(scope, settings), cpu: new CpuSource(scope), ports: new PortsSource(scope),
+        sources: {clipboard, autostart: new AutostartSource(), logs: new LogsSource(), apt: new AptSource(scope, settings), cpu: new CpuSource(scope), ports: new PortsSource(scope),
             docker: new DockerSource(scope), ssh: new SshSource(scope), flatpak: new FlatpakSource(scope)},
-        setVisible: id => send({type: 'select', id: id === 'logs' ? null : id}),
+        setVisible: id => send({type: 'select', id: LOCAL.includes(id) ? null : id}),
         refresh: id => send({type: 'refresh', id}),
         selectDetails: (_id, kind) => send({type: 'docker', kind}),
     };
@@ -73,17 +77,21 @@ export function runWindow(onReady = null) {
         find.connect('activate', () => deck.focusSearch());
         window.add_action(find);
         app.set_accels_for_action('win.find', ['<Primary>f']);
-        // Logs are window-only. No journal content travels through the Shell pipe.
-        const syncLogs = () => {
-            hub.state.logs.enabled = settings.get_boolean('enable-logs') && !missingTool('logs');
-            if (!hub.state.logs.enabled)
-                deck._views.logs.closeAll();
-            deck.update('logs');
+        // These views run entirely in GTK. No journal or startup commands cross the pipe.
+        const syncLocal = id => {
+            const enabled = settings.get_boolean(`enable-${id}`) && !missingTool(id);
+            if (hub.state[id].enabled === enabled)
+                return;
+            hub.state[id].enabled = enabled;
+            if (!enabled)
+                deck._views[id].closeAll?.();
+            deck.update(id);
         };
-        settings.connect('changed::enable-logs', syncLogs);
+        for (const id of LOCAL)
+            settings.connect(`changed::enable-${id}`, () => syncLocal(id));
         window.connect('notify::is-active', () => {
             if (window.is_active) {
-                syncLogs();
+                LOCAL.forEach(syncLocal);
                 send({type: 'availability'});
             }
         });
@@ -100,6 +108,8 @@ export function runWindow(onReady = null) {
                 if (!enabled)
                     hub.state[id].data = hub.state[id].details = null;
                 deck.update(id);
+            } else if (msg.type === 'panel') {
+                deck._views.panel.status(msg);
             } else if (msg.type === 'present') {
                 deck.resume();
                 window.present();

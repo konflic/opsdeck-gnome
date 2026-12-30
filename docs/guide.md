@@ -86,6 +86,31 @@ CPU uses `ps` and `top` from procps. Sorting applies to siblings in Tree mode an
 
 ![Flatpak installation and runtime](screenshots/flatpak.png)
 
+## Panel
+
+Open **Panel** and turn on **Use OpsDeck panel**. Each edit takes effect on the desktop and saves automatically. If Dash to Panel is active, disable it first.
+
+- **Layout** lets you drag blocks or use the arrows to reorder them. Choose Left, Center, Right or Hidden for each block. OpsDeck and Quick Settings stay accessible.
+- **Keyboard language** moves independently of **Status icons**. Click the language on either display to switch input sources. The gear on the row opens GNOME Keyboard settings. Hiding the indicator leaves keyboard shortcuts and configured languages intact. GNOME normally hides the indicator when only one layout is available.
+- **Appearance** controls the screen edge, panel height, spacing, background and opacity. Set different opacity levels for an empty desktop and for windows near the panel.
+- **Apps & icons** controls icon size, focus markers, hover previews and the OpsDeck indicator. Set an icon for each favorite or choose **Default** to restore its app icon.
+
+Click **Undo** to step back through up to 50 changes in the current window. Changing panel preferences elsewhere clears the undo history. To restore the standard GNOME bar, switch off **Use OpsDeck panel**. Turn it back on to reuse your layout.
+
+The taskbar shows GNOME favorites and running apps. Click to launch, cycle through windows or minimize the group. Middle-click opens a new window when supported. Right-click to select a window or pin an app. Other displays share the layout and app list. Their clock and Quick Settings buttons open the primary display’s menus.
+
+![Panel editor with live controls and Undo](screenshots/editor.png)
+
+## Autostart
+
+Open **Autostart → Add app** to choose an installed app or enter an executable and its arguments. The change takes effect at your next sign-in. Turn an entry off to skip it, or expand it to see its command, file and conditions. You can edit or remove personal entries without uninstalling the app.
+
+The **Apps** filter omits background components. Choose **All entries** to see them. Changing a system app creates a personal override. Choose **Restore default** to remove the override. Session-managed entries are read-only.
+
+OpsDeck reads [XDG autostart entries](https://specifications.freedesktop.org/autostart/latest/) and writes only to your configuration folder, normally `~/.config/autostart`. It leaves systemd services alone.
+
+![Login applications and their startup switches](screenshots/autostart.png)
+
 ## Panel calendar
 
 **Settings → General → Calendar → Week starts on Monday** is on by default. Switch it off to restore GNOME’s usual first day of the week. This only affects the calendar opened from the panel clock.

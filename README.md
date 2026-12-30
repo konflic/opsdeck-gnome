@@ -11,6 +11,19 @@ Monitor your system, follow live logs, and manage containers and packages from t
   <img src="docs/screenshots/system.png" alt="OpsDeck showing CPU and network activity, memory, GPU usage and three disk tiles">
 </picture>
 
+## What’s new in [1.9.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.9.0)
+
+[Panel](docs/guide.md#panel) lets you arrange the taskbar, move the keyboard language switcher and customize favorite icons. Changes appear immediately. Use **Undo** to step back through up to 50 edits.
+
+[Autostart](docs/guide.md#autostart) lets you choose which apps launch at sign-in. Add your own commands, pause an entry or restore a system default.
+
+<p>
+  <a href="docs/screenshots/editor.png"><img width="49%" src="docs/screenshots/editor.png" alt="Panel layout editor with a separate keyboard language control"></a>
+  <a href="docs/screenshots/autostart.png"><img width="49%" src="docs/screenshots/autostart.png" alt="Startup applications with an expanded entry and individual switches"></a>
+</p>
+
+Opening the dashboard and following live logs now use GioUnix streams to avoid deprecation warnings on GNOME 46.
+
 ## What’s new in [1.8.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.8.0)
 
 [Logs](docs/guide.md#logs) shows recent activity, warnings and errors by source. Open multiple live streams side by side, filter by time or severity, and search or copy text. Streams keep running when you close the dashboard.
@@ -24,7 +37,7 @@ System detects USB drives as you plug them in. CPU and APT keep your place durin
 
 ## Install
 
-[Download the 1.8.0 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.8.0.zip), extract it, and run this in the extracted folder.
+[Download the 1.9.0 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.9.0.zip), extract it, and run this in the extracted folder.
 
 ```sh
 sh install.sh
@@ -49,6 +62,8 @@ Click the indicator on any monitor to bring the dashboard there. Choose modules 
 | [Ports](docs/screenshots/ports.png) · [SSH](docs/screenshots/ssh.png) | Identify listeners, inspect tunnels and open local services. |
 | [Docker](docs/screenshots/docker.png) | [Start a container](docs/screenshots/run.png), follow logs, remove [images](docs/screenshots/images.png) or inspect [volumes](docs/screenshots/volumes.png). |
 | [APT](docs/screenshots/apt.png) · [Flatpak](docs/screenshots/flatpak.png) | Explore dependencies and [repositories](docs/screenshots/sources.png), or purge Flatpak apps and their data. |
+| [Panel](docs/screenshots/editor.png) | Move the language switcher, arrange blocks, style the taskbar and change favorite icons. |
+| [Autostart](docs/screenshots/autostart.png) | Add login apps, pause them or restore system defaults. |
 | [Clipboard](docs/screenshots/clipboard.png) | Pin copied text and files, hide previews or pause capture. History stays in memory. |
 
 Clipboard is opt-in. Pause capture before copying passwords. Docker uses your active context, which may be remote.

@@ -97,6 +97,13 @@ export OPSDECK_UUID="$UUID" OPSDECK_SHOTS="${2:-}" LOG DRIVER
 dbus-run-session -- bash -euo pipefail -c '
     gsettings --schemadir "$XDG_DATA_HOME/gnome-shell/extensions/$OPSDECK_UUID/schemas" set org.gnome.shell.extensions.opsdeck update-checks false
     gsettings set org.gnome.shell disable-user-extensions false
+    if [[ -n "${PANEL_BOOT:-}" ]]; then
+        gsettings --schemadir "$XDG_DATA_HOME/gnome-shell/extensions/$OPSDECK_UUID/schemas" set org.gnome.shell.extensions.opsdeck panel-profile "$PANEL_BOOT"
+        gsettings --schemadir "$XDG_DATA_HOME/gnome-shell/extensions/$OPSDECK_UUID/schemas" set org.gnome.shell.extensions.opsdeck show-panel-counters false
+    fi
+    if [[ -n "${PANEL_ONLY:-}" ]]; then
+        gsettings set org.gnome.shell disabled-extensions "[\"ubuntu-dock@ubuntu.com\"]"
+    fi
     if [[ -n "$DASH_UUID" ]]; then
         gsettings set org.gnome.shell enabled-extensions "[\"$DASH_UUID\", \"$OPSDECK_UUID\", \"$DRIVER\"]"
     else
@@ -104,7 +111,7 @@ dbus-run-session -- bash -euo pipefail -c '
     fi
     gnome-shell --headless --wayland --no-x11 --virtual-monitor 1600x1000 --virtual-monitor 1280x900 >"$LOG" 2>&1 &
     SHELL_PID=$!
-    for _ in $(seq 160); do
+    for _ in $(seq 300); do
         grep -qE "SMOKE (DONE|FAIL)" "$LOG" && break
         kill -0 "$SHELL_PID" 2>/dev/null || break
         sleep 0.5
@@ -126,7 +133,7 @@ ERRORS="$(awk '
                 continue
             # The error line plus the stack frames ("fn@file.js:12:3") under it.
             block = line[i]
-            for (j = i + 1; j <= NR && line[j] ~ /@.*\.js:[0-9]+/; j++)
+            for (j = i + 1; j <= NR && line[j] ~ /@.*\.js:[0-9]+|^== Stack trace|^#[0-9]+ .*\.js:[0-9]+/; j++)
                 block = block "\n" line[j]
             if (tolower(block) ~ /opsdeck/)
                 print block "\n---"

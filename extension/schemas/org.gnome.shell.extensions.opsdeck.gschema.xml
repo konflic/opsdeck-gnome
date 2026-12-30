@@ -142,6 +142,18 @@
       <summary>Open clipboard history</summary>
     </key>
 
+    <key name="enable-panel" type="b">
+      <default>true</default>
+      <summary>Show the Panel editor and allow native panel management</summary>
+    </key>
+    <key name="panel-profile" type="s">
+      <default>''</default>
+      <summary>Saved native panel layout and appearance</summary>
+    </key>
+    <key name="enable-autostart" type="b">
+      <default>true</default>
+      <summary>Show the startup application manager</summary>
+    </key>
     <key name="enable-logs" type="b">
       <default>true</default>
       <summary>Show the Logs module</summary>

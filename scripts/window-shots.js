@@ -14,6 +14,13 @@ const sleep = ms => new Promise(resolve => {
 
 async function capture({deck, hub, window}) {
     // This driver only uses sample data. Never query real PIDs or containers.
+    hub.sources.autostart.list = () => ({errors: [], entries: [
+        ['Calendar', 'Show appointment reminders', 'org.gnome.Calendar', 'gnome-calendar', true],
+        ['Files', 'Open the home folder', 'org.gnome.Nautilus', 'nautilus', false],
+        ['Terminal', 'Start a terminal', 'org.gnome.Terminal', 'gnome-terminal', true],
+        ['Software', 'Check for application updates', 'org.gnome.Software', 'gnome-software --gapplication-service', true],
+    ].map(([name, description, icon, cmd, enabled], i) => ({name, description, icon, cmd, enabled, key: icon,
+        user: i < 3, system: i === 3, path: `~/.config/autostart/${icon}.desktop`}))});
     const activity = {
         'All sources': [50, '14:32:19', 6, 2], 'Kernel': [50, '14:32:13', 2, 1],
         'User session': [50, '14:32:08', 0, 0], 'USB & disks': [18, '14:31:06', 1, 0],
@@ -68,10 +75,10 @@ async function capture({deck, hub, window}) {
             await sleep(100);
     };
     const style = Adw.StyleManager.get_default();
-    for (const id of ['system', 'system-dark', 'cpu', 'ports', 'ssh', 'docker', 'images', 'volumes', 'apt', 'sources', 'flatpak', 'logs', 'clipboard']) {
+    for (const id of ['system', 'system-dark', 'cpu', 'ports', 'ssh', 'docker', 'images', 'volumes', 'apt', 'sources', 'flatpak', 'logs', 'autostart', 'editor', 'clipboard']) {
         style.color_scheme = ['system-dark', 'cpu', 'docker', 'images', 'volumes', 'flatpak'].includes(id)
             ? Adw.ColorScheme.FORCE_DARK : Adw.ColorScheme.FORCE_LIGHT;
-        const tab = id === 'sources' ? 'apt' : ['images', 'volumes'].includes(id) ? 'docker' : id.split('-')[0];
+        const tab = id === 'editor' ? 'panel' : id === 'sources' ? 'apt' : ['images', 'volumes'].includes(id) ? 'docker' : id.split('-')[0];
         deck.select(tab);
         const view = deck._views[tab];
         if (id === 'sources')
@@ -81,13 +88,20 @@ async function capture({deck, hub, window}) {
         await sleep(900);
         if (id === 'cpu' || id === 'apt')
             view._foldAll.emit('clicked');
-        if (!['system', 'clipboard', 'logs'].includes(tab)) {
+        if (!['system', 'clipboard', 'logs', 'panel'].includes(tab)) {
             const rows = [...view._list].filter(w => w.has_css_class('opsdeck-expandable'));
             const row = rows[['ports', 'cpu', 'apt'].includes(id) ? 1 : 0];
             const header = row.get_first_child();
-            (header.has_css_class('opsdeck-summary') ? header : header.get_last_child()).emit('clicked');
+            const summary = id === 'autostart' ? header.get_first_child() : header;
+            (summary.has_css_class('opsdeck-summary') ? summary : summary.get_last_child()).emit('clicked');
+        }
+        if (tab === 'panel') {
+            view._enabled.active = true;
+            await sleep(400);
         }
         await save(id);
+        if (tab === 'panel')
+            view._undo.emit('clicked');
         if (id === 'logs') {
             view.open('Network');
             await save('stream');

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
-import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {Channel} from '../lib/channel.js';
 import {SOURCE_IDS} from '../lib/hub.js';
+import {spawnPiped} from '../lib/subprocess.js';
 
 function errorInfo(e) {
     return e && {kind: e.kind, message: e.message, hint: e.hint};
@@ -41,12 +41,17 @@ export class WindowLauncher {
         if (!this._process) {
             const script = this._extension.dir.get_child('ui').get_child('main.js');
             try {
-                const launcher = new Gio.SubprocessLauncher({
-                    flags: Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE,
+                const proc = spawnPiped(['gjs', '-m', script.get_path()], {
+                    duplex: true,
+                    onExit: success => {
+                        if (this._process === proc)
+                            this._pipe.close();
+                        if (!success && !this._destroyed)
+                            Main.notifyError('OpsDeck', 'The application window exited unexpectedly.');
+                    },
                 });
-                const proc = launcher.spawnv(['gjs', '-m', script.get_path()]);
                 this._process = proc;
-                this._pid = Number(proc.get_identifier());
+                this._pid = proc.pid;
                 this._mapId = global.window_manager.connect('map', (_wm, actor) => {
                     const win = actor.meta_window;
                     if (win?.get_pid() === this._pid && win.get_window_type() === Meta.WindowType.NORMAL) {
@@ -54,14 +59,8 @@ export class WindowLauncher {
                         this._present(win);
                     }
                 });
-                this._pipe = new Channel(proc.get_stdout_pipe(), proc.get_stdin_pipe(),
+                this._pipe = new Channel(proc.input, proc.output,
                     message => this._receive(message), () => this._clear(proc));
-                proc.wait_async(null).then(() => {
-                    if (this._process === proc)
-                        this._pipe.close();
-                    if (!proc.get_successful() && !this._destroyed)
-                        Main.notifyError('OpsDeck', 'The application window exited unexpectedly.');
-                });
                 for (const id of SOURCE_IDS)
                     this._update(id);
             } catch (e) {
@@ -104,7 +103,17 @@ export class WindowLauncher {
         this._pipe.send(msg);
     }
 
+    panelStatus() {
+        const ext = this._extension;
+        this._pipe?.send({type: 'panel', active: Boolean(ext._native), language: true,
+            blocked: Boolean(global.dashToPanel), error: ext._panelError});
+    }
+
     _receive({type, id, action, kind}) {
+        if (type === 'panel') {
+            this.panelStatus();
+            return;
+        }
         if (type === 'select' && id === null) {
             this._visible = null;
             this._hub.setVisible(null);

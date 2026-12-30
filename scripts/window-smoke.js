@@ -36,8 +36,66 @@ function find(parent, test) {
 }
 
 async function exercise({window, deck, hub, settings}) {
-    // The scenario runs on the second open, via the clipboard shortcut.
     await sleep(900);
+    if (deck._active === 'panel' && GLib.getenv('PANEL_ONLY')) {
+        const panel = deck._views.panel;
+        check(panel._status?.active && panel._enabled.active && !panel._undo.sensitive, 'Missing live panel');
+        const control = name => {
+            const row = children(panel._list).find(line => children(line).some(w => w instanceof Gtk.Label && w.label === name));
+            check(row, `Missing setting ${name}`);
+            return row.get_last_child();
+        };
+        const clock = find(panel._list, w => w instanceof Gtk.DropDown);
+        clock.selected = 2;
+        await sleep(300);
+        check(panel._profile.groups[2].includes('clock') && panel._undo.sensitive, 'Clock did not move');
+        const languageRow = () => children(panel._list).find(row =>
+            children(row).some(w => w instanceof Gtk.Label && w.label === 'Keyboard language'));
+        const selectLanguageZone = zone => find(languageRow(), w => w instanceof Gtk.DropDown).selected = zone;
+        selectLanguageZone(3);
+        await sleep(200);
+        check(!languageRow() && panel._profile.groups[3].includes('language'), 'Keyboard did not hide');
+        panel._undo.emit('clicked');
+        check(languageRow() && panel._profile.groups[2].includes('language'), 'Keyboard undo failed');
+        selectLanguageZone(0);
+        await sleep(200);
+        check(panel._profile.groups[0].includes('language'), 'Keyboard language move did not persist');
+        panel._tabs[1].emit('clicked');
+        // Preferences can override a value while the saved profile stays unchanged.
+        settings.set_int('status-padding', 9);
+        await sleep(200);
+        check(control('Status padding').value === 9 && !panel._undo.sensitive, 'External spacing did not sync');
+        control('Status padding').value = 3;
+        await sleep(200);
+        check(settings.get_int('status-padding') === 3 && panel._undo.sensitive, 'Could not restore the original padding');
+        const height = control('Panel height');
+        for (let n = 33; n <= 37; n++)
+            height.value = n;
+        control('Status padding').value = 6;
+        await sleep(350);
+        check(settings.get_int('status-padding') === 6 && panel._profile.height === 37, 'Rapid changes lost');
+        panel._undo.emit('clicked');
+        await sleep(200);
+        check(settings.get_int('status-padding') === 3 && panel._profile.height === 37, 'Undo lost earlier changes');
+        control('Status padding').value = 6;
+        panel._tabs[2].emit('clicked');
+        control('Icon size').value = 25;
+        control('OpsDeck indicator').selected = 2;
+        await sleep(250);
+        check(settings.get_boolean('show-panel-counters'), 'Counters preference out of sync');
+        control('OpsDeck indicator').selected = 1;
+        await sleep(250);
+        check(!settings.get_boolean('show-panel-counters'), 'Counters were not cleared');
+        deck.select('system');
+        await sleep(200);
+        deck.select('panel');
+        await sleep(300);
+        check(panel._status.active && panel._profile.deck === 'Grid' && panel._undo.sensitive, 'Module change lost edits');
+        GLib.file_set_contents(GLib.build_filenamev([GLib.get_home_dir(), 'live-panel']), 'ok');
+        console.log('SMOKE GTK live layout, rapid changes, undo, counters, icons and persistence passed');
+        return;
+    }
+    // The full scenario runs on the second open, via the clipboard shortcut.
     if (deck._active !== 'clipboard')
         return;
     const select = async id => {
@@ -389,6 +447,57 @@ async function exercise({window, deck, hub, settings}) {
         'Purge arguments incorrect');
     check(!rows(flatpak).length, 'Flatpak list not refreshed');
     console.log('SMOKE GTK Flatpak cancel, exact mock purge and refresh passed');
+    const panel = await select('panel');
+    if (panel._status.blocked) {
+        check(!panel._enabled.sensitive && !panel._list.sensitive, 'Competing panel was not blocked');
+    } else {
+        check(!panel._list.sensitive, 'Stock panel controls should be inactive');
+        panel._enabled.active = true;
+        await sleep(450);
+        check(panel._status.active && panel._undo.sensitive, 'Shell did not apply the switch');
+        panel._move('clock', 2, 0);
+        await sleep(300);
+        const saved = () => JSON.parse(settings.get_string('panel-profile'));
+        check(saved().groups[2][0] === 'clock', 'Clock did not move immediately');
+        panel._undo.emit('clicked');
+        await sleep(250);
+        check(saved().groups[0][0] === 'clock' && panel._status.active, 'Failed to undo clock move');
+        panel._undo.emit('clicked');
+        await sleep(350);
+        check(!panel._status.active && !settings.get_string('panel-profile') && !panel._undo.sensitive,
+            'Undo did not restore GNOME');
+        panel._enabled.active = true;
+        await sleep(250);
+        panel._enabled.active = false;
+        await sleep(350);
+        check(!panel._status.active && !saved().enabled, 'Switch did not restore GNOME');
+        console.log('SMOKE GTK live panel switch, layout and multi-step undo passed');
+    }
+    const startup = await select('autostart');
+    check(GLib.get_user_config_dir().startsWith('/tmp/opsdeck-smoke.'), 'Refuse to modify real startup entries');
+    click(startup.actor, 'Add app');
+    const fields = children(startup._dialog.extra_child).filter(w => w instanceof Gtk.Entry);
+    fields[0].text = 'OpsDeck test';
+    fields[1].text = '/bin/true --demo';
+    click(startup._dialog.extra_child, 'Add to startup');
+    startup._entry.text = 'OpsDeck test';
+    check(rows(startup).length === 1, 'Failed to create a startup entry');
+    expand(startup);
+    const enabled = () => find(startup._list, w => w instanceof Gtk.Switch);
+    enabled().active = false;
+    await sleep(220);
+    check(!enabled().active && rows(startup)[0].has_css_class('checked'), 'Startup toggle or row persistence failed');
+    click(startup._list, 'Edit');
+    children(startup._dialog.extra_child).filter(w => w instanceof Gtk.Entry)[1].text = '/bin/true --edited';
+    click(startup._dialog.extra_child, 'Save changes');
+    check(find(startup._list, w => w.label === '/bin/true --edited'), 'Autostart edit failed');
+    click(startup._list, 'Remove');
+    startup._dialog.response('cancel');
+    check(rows(startup).length === 1, 'Removed on cancel');
+    click(startup._list, 'Remove');
+    startup._dialog.response('apply');
+    check(!rows(startup).length, 'Autostart removal failed');
+    console.log('SMOKE GTK startup create, toggle, edit, cancel and remove passed');
     check(!summaries && !requests.length, 'Logs loaded in the background');
     const logs = await select('logs');
     check(!requests.length && !rows(logs).length && summaries === logs._rows.size &&

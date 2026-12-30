@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Panel</title>
+  <defs><linearGradient id="glass" x2="0.5" y2="1"><stop stop-color="#55b5ff"/><stop offset="1" stop-color="#5850cb"/></linearGradient></defs>
+  <rect x=".5" y="1" width="15" height="14" fill="url(#glass)" rx="3"/>
+  <rect x="1.5" y="9" width="13" height="5" rx="1.5" fill="#222953"/>
+  <circle cx="4" cy="11.5" r="1.2" fill="#ff9764"/><circle cx="8" cy="11.5" r="1.2" fill="#64edd4"/><circle cx="12" cy="11.5" r="1.2" fill="#fff"/>
+</svg>

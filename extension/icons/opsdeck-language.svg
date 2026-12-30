@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Keyboard language</title>
+  <defs><linearGradient id="keys" x2="0.3" y2="1"><stop stop-color="#35bde6"/><stop offset="1" stop-color="#3358cd"/></linearGradient></defs>
+  <rect x=".3" y="2" width="15.4" height="12" rx="2.6" fill="url(#keys)"/>
+  <path d="M2.4 5.2h1.7m1.5 0h1.7m1.4 0h1.7m1.5 0h1.7M2.4 8.1h1.7m1.5 0h1.7m1.4 0h1.7m1.5 0h1.7" fill="none" stroke="#fff" stroke-width="1.6"/>
+  <rect x="4" y="10.4" width="8" height="1.8" rx=".8" fill="#ffdc72"/>
+</svg>

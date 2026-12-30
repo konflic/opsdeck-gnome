@@ -3,7 +3,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-import {run, which} from '../lib/subprocess.js';
+import {run, spawnPiped, which} from '../lib/subprocess.js';
 
 // journalctl combines repeated fields with OR. A '+' separates alternative groups.
 export const SOURCES = {
@@ -107,10 +107,8 @@ export class LogsSource {
     follow(options, head, cancellable, onRecord, onEnd) {
         const start = head ? [`--after-cursor=${head}`] : ['--no-tail', `--since=@${options.started}`];
         const argv = [...command(options), '--follow', ...start];
-        const proc = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
-        // A final window close may stop the GTK loop before a pending read completes.
-        const cancelId = cancellable.connect(() => proc.force_exit());
-        const reader = new Gio.DataInputStream({base_stream: proc.get_stdout_pipe()});
+        const {input} = spawnPiped(argv);
+        const reader = new Gio.DataInputStream({base_stream: input});
         const needle = options.query.trim().toLowerCase();
         const read = () => reader.read_line_async(GLib.PRIORITY_DEFAULT, cancellable, (stream, result) => {
             try {
@@ -125,12 +123,10 @@ export class LogsSource {
             } catch {
                 // A cancelled read, malformed record or lost journal ends this stream.
             }
-            if (cancelId)
-                cancellable.disconnect(cancelId);
-            if (!cancellable.is_cancelled()) {
-                proc.force_exit();
+            // journalctl --follow watches its output pipe and exits on hangup.
+            reader.close(null);
+            if (!cancellable.is_cancelled())
                 onEnd();
-            }
         });
         read();
     }

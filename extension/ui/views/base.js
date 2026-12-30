@@ -101,7 +101,8 @@ export class SourceView {
         if (key === undefined || root.get_focus())
             return;
         for (const row of this._list) {
-            const toggle = row.get_first_child();
+            const first = row.get_first_child();
+            const toggle = first instanceof Gtk.Button ? first : first?.get_first_child();
             if (toggle?._opsdeckRowKey !== key)
                 continue;
             const viewport = this._list.get_ancestor(Gtk.Viewport);
@@ -165,12 +166,19 @@ export class SourceView {
 
     // Keep disclosure state across polls. Actions are siblings of the
     // summary button, so opening a row can never trigger a row action.
-    expandable(key, title, summary, populate) {
+    expandable(key, title, summary, populate, control = null) {
         const row = vbox({css_classes: ['opsdeck-row', 'opsdeck-expandable'], hexpand: true});
         summary.add_css_class('opsdeck-summary-line');
         const toggle = new Gtk.Button({child: summary, css_classes: ['flat', 'opsdeck-summary'], hexpand: true});
         toggle._opsdeckRowKey = key;
-        row.append(toggle);
+        if (control) {
+            const header = hbox({spacing: 0});
+            header.append(toggle);
+            header.append(control);
+            row.append(header);
+        } else {
+            row.append(toggle);
+        }
         let details;
         const sync = () => {
             const open = this._expanded.has(key);

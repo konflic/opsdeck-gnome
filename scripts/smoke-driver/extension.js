@@ -12,6 +12,7 @@ import St from 'gi://St';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as Keyboard from 'resource:///org/gnome/shell/ui/status/keyboard.js';
 
 const TARGET = GLib.getenv('OPSDECK_UUID');
 const SHOTS = GLib.getenv('OPSDECK_SHOTS');
@@ -22,6 +23,16 @@ const sleep = ms => new Promise(r => {
         return GLib.SOURCE_REMOVE;
     });
 });
+
+async function waitForDashboard(launcher) {
+    for (let i = 0; i < 80; i++) {
+        const window = launcher.window;
+        if (window?.get_compositor_private()?.mapped && global.display.focus_window === window)
+            break;
+        await sleep(100);
+    }
+    await sleep(150);
+}
 
 function screenshot(name) {
     if (!SHOTS)
@@ -40,6 +51,53 @@ function screenshot(name) {
             }
         });
     });
+}
+
+async function checkLanguages(ext, profile, apply) {
+    if (!GLib.get_user_config_dir().startsWith('/tmp/opsdeck-smoke.'))
+        throw new Error('Expected an isolated keyboard configuration');
+    const inputs = new Gio.Settings({schema_id: 'org.gnome.desktop.input-sources'});
+    const set = layouts => inputs.set_value('sources', new GLib.Variant('a(ss)', layouts.map(l => ['xkb', l])));
+    const manager = Keyboard.getInputSourceManager();
+    const keyboard = Main.panel.statusArea.keyboard;
+    const secondary = () => ext._native._bars[1].language;
+    set(['us', 'ru']);
+    await sleep(450);
+    if (!keyboard.mapped || !secondary()?.mapped || secondary().label !== manager.currentSource.shortName)
+        throw new Error('Two input languages were not shown on both monitors');
+    const before = manager.currentSource;
+    secondary().emit('clicked', 1);
+    await sleep(250);
+    const menu = Main.uiGroup.get_children().find(actor => actor._delegate?.sourceActor === secondary())?._delegate;
+    if (!menu?.isOpen || menu.numMenuItems !== 2)
+        throw new Error('Secondary language menu missing');
+    const next = Object.values(manager.inputSources).find(source => source !== before);
+    menu._getMenuItems()[next.index].activate(null);
+    await sleep(400);
+    if (manager.currentSource !== next || secondary().label !== next.shortName || !keyboard.mapped)
+        throw new Error('Input change did not reach both displays');
+    apply({...profile, languagePosition: [3, 0]});
+    await sleep(250);
+    if (keyboard.container.visible || secondary() || manager.currentSource !== next)
+        throw new Error('Hiding keyboard language changed the active input or left an indicator');
+    apply({...profile, groups: [['clock'], ['apps'], ['deck', 'system'], ['tray', ...profile.groups[3]]],
+        languagePosition: [0, 0]});
+    await sleep(300);
+    if (!Main.panel._leftBox.contains(keyboard.container) || !keyboard.mapped || !secondary().mapped)
+        throw new Error('Moving language separately from hidden status icons failed');
+    keyboard.menu.open();
+    await sleep(300);
+    if (!keyboard.menu.isOpen)
+        throw new Error('GNOME keyboard menu failed after move');
+    keyboard.menu.close();
+    set(['us']);
+    await sleep(400);
+    if (keyboard.visible || secondary().visible)
+        throw new Error('Language indicator did not follow single-source visibility');
+    set(['us', 'ru']);
+    apply(profile);
+    await sleep(350);
+    console.log('SMOKE English/Russian switching, separate keyboard block and single-layout visibility passed');
 }
 
 // Disabling OpsDeck makes the shell re-enable extensions loaded after it,
@@ -63,6 +121,49 @@ export default class SmokeDriver extends Extension {
             throw new Error('OpsDeck indicator not in panel');
         console.log('SMOKE indicator present');
         const settings = indicator()._settings;
+        if (GLib.getenv('PANEL_BOOT')) {
+            const owner = Main.extensionManager.lookup(TARGET).stateObj;
+            if (!owner._native || owner._native._bars.length !== 2)
+                throw new Error('Saved panel not restored at login');
+            for (const bar of owner._native._bars) {
+                const {monitor} = bar;
+                const [, y] = bar.actor.get_transformed_position();
+                if (Math.abs(y - (monitor.y + monitor.height - 32)) > 1 || !bar.indicator.mapped)
+                    throw new Error('Wrong launch position or missing indicator after sign-in');
+            }
+            owner._launcher.open();
+            await waitForDashboard(owner._launcher);
+            const task = owner._native._bars[0].tasks._buttons.find(b => b.app.get_id() === 'io.github.konflic.OpsDeck.desktop');
+            if (!task || !task.btn._marker.visible)
+                throw new Error('Missing running application or marker');
+            const win = owner._launcher.window;
+            if (!win)
+                throw new Error('Dashboard window missing after sign-in');
+            // Another startup window can take focus in a new session. The
+            // first click must focus the app before a click can minimize it.
+            if (global.display.focus_window !== win) {
+                task.btn.emit('clicked', 1);
+                await sleep(350);
+                if (global.display.focus_window !== win)
+                    throw new Error('Taskbar focus failed');
+            }
+            task.btn.emit('clicked', 1);
+            await sleep(350);
+            if (!win.minimized)
+                throw new Error('Taskbar minimize failed');
+            task.btn.emit('clicked', 1);
+            await sleep(350);
+            if (win.minimized)
+                throw new Error('Taskbar restore failed');
+            Main.panel.statusArea.quickSettings.menu.open();
+            await sleep(400);
+            if (!Main.panel.statusArea.quickSettings.menu.isOpen)
+                throw new Error('Quick settings failed');
+            Main.panel.statusArea.quickSettings.menu.close();
+            await screenshot('boot');
+            console.log('SMOKE saved native profile loaded during sign-in, quick settings and task switching passed');
+            return;
+        }
         const checkCalendar = day => {
             const panels = [Main.panel, ...(global.dashToPanel?.panels ?? []).map(entry => entry.panel)];
             for (const panel of panels) {
@@ -105,6 +206,123 @@ export default class SmokeDriver extends Extension {
         await screenshot('panel');
 
         const {launcher, _hub: hub} = indicator();
+        const ext = Main.extensionManager.lookup(TARGET).stateObj;
+        if (GLib.getenv('PANEL_ONLY')) {
+            const profile = {enabled: true, height: 32, edge: 'Bottom', size: 22, padding: 3, idle: 0, active: 80,
+                background: '#151219', icons: 'Full color', deck: 'Compact', marker: 'Dash', secondary: true, previews: true,
+                groups: [['clock'], ['apps'], ['deck', 'tray', 'system'], ['grid', 'overview', 'desktop']]};
+            const parent = Main.panel.statusArea.dateMenu.container.get_parent();
+            const check = () => {
+                if (!ext._native || ext._native._bars.length !== 2)
+                    throw new Error('Native panel failed to create both bars');
+                for (const bar of ext._native._bars) {
+                    const {monitor, tasks} = bar;
+                    const rect = Main.layoutManager.getWorkAreaForMonitor(monitor.index);
+                    const [, y] = bar.actor.get_transformed_position();
+                    if (Math.abs(y - (monitor.y + monitor.height - 32)) > 1 || rect.height !== monitor.height - 32)
+                        throw new Error(`Panel position or strut incorrect ${y} ${rect.y} ${rect.height} on ${monitor.index}`);
+                    const [buttonX] = bar.indicator.get_transformed_position();
+                    const [clockX] = bar.boxes[0].get_transformed_position();
+                    if (buttonX < monitor.x + monitor.width * 0.65 || clockX > monitor.x + monitor.width * 0.3)
+                        throw new Error(`Panel groups overlap on ${monitor.index} (${clockX}, ${buttonX})`);
+                    if (!bar.indicator.mapped || !tasks.actor.mapped)
+                        throw new Error('Launcher or taskbar missing');
+                }
+                if (!Main.panel._leftBox.contains(Main.panel.statusArea.dateMenu.container))
+                    throw new Error('Missing clock');
+            };
+            const apply = p => settings.set_string('panel-profile', JSON.stringify(p));
+            settings.set_boolean('show-panel-counters', false);
+            apply(profile);
+            await sleep(900);
+            if (GLib.getenv('DASH_UUID')) {
+                if (ext._native)
+                    throw new Error('Competing panel was not blocked');
+                return;
+            }
+            check();
+            if (ext._native.profile.groups.flat().includes('language'))
+                await checkLanguages(ext, profile, apply);
+            settings.set_string('last-tab', 'system');
+            launcher.open();
+            await waitForDashboard(launcher);
+            const tasks = ext._native._bars[0].tasks;
+            if (!tasks._buttons.length)
+                throw new Error('No running applications');
+            await screenshot('native');
+            const app = tasks._buttons.find(b => b.app.get_id() === 'io.github.konflic.OpsDeck.desktop');
+            if (!app)
+                throw new Error('Running OpsDeck app missing from panel');
+            app.btn.emit('clicked', 3);
+            await sleep(250);
+            if (!tasks._popup?.isOpen)
+                throw new Error('Taskbar app menu did not open');
+            tasks._popup.close();
+            await sleep(250);
+            Main.panel.statusArea.dateMenu.menu.open();
+            await sleep(450);
+            if (!Main.panel.statusArea.dateMenu.menu.isOpen)
+                throw new Error('Native calendar menu failed');
+            await screenshot('calendar');
+            Main.panel.statusArea.dateMenu.menu.close();
+            apply({...profile, enabled: false});
+            await sleep(400);
+            if (ext._native || Main.layoutManager.panelBox.y !== Main.layoutManager.primaryMonitor.y ||
+                Main.panel.statusArea.dateMenu.container.get_parent() !== parent)
+                throw new Error('Panel restoration failed');
+            apply({...profile, icons: 'Symbolic', edge: 'Top', height: 26, size: 18});
+            await sleep(450);
+            if (!ext._native || Main.layoutManager.panelBox.y !== Main.layoutManager.primaryMonitor.y)
+                throw new Error('Top position failed');
+            const native = ext._native;
+            const taskbar = native._bars[0].tasks;
+            apply(profile);
+            await sleep(500);
+            check();
+            if (native.updateAppearance && (native !== ext._native || taskbar !== ext._native._bars[0].tasks))
+                throw new Error('An appearance change recreated the panel or taskbar');
+            launcher.window.delete(global.get_current_time());
+            for (let i = 0; i < 80 && launcher._process; i++)
+                await sleep(100);
+            if (launcher._process)
+                throw new Error('Dashboard did not exit before reopening');
+            settings.set_boolean('custom-status-spacing', true);
+            settings.set_int('status-padding', 3);
+            settings.set_string('last-tab', 'panel');
+            launcher.open();
+            const edited = GLib.build_filenamev([GLib.get_home_dir(), 'live-panel']);
+            for (let i = 0; i < 80 && !GLib.file_test(edited, GLib.FileTest.EXISTS); i++)
+                await sleep(150);
+            if (!GLib.file_test(edited, GLib.FileTest.EXISTS))
+                throw new Error('GTK live panel changes timed out');
+            await sleep(400);
+            const live = ext._native?.profile;
+            if (live?.groups.flat().includes('language') && !Main.panel._leftBox.contains(Main.panel.statusArea.keyboard.container))
+                throw new Error('Keyboard position did not reach GNOME');
+            if (live?.height !== 37 || live.padding !== 6 || live.deck !== 'Grid' || live.size !== 25 ||
+                !Main.panel._rightBox.contains(Main.panel.statusArea.dateMenu.container))
+                throw new Error('Editor changes did not reach Shell');
+            for (const bar of ext._native._bars) {
+                const [, y] = bar.actor.get_transformed_position();
+                if (y !== bar.monitor.y + bar.monitor.height - 37 || bar.actor.height !== 37 ||
+                    bar.indicator._mode !== 'Grid' || bar.tasks._profile.size !== 25)
+                    throw new Error('Appearance changes did not reach both displays');
+            }
+            launcher.window.delete(global.get_current_time());
+            await sleep(700);
+            if (ext._native?.profile.height !== 37 || launcher.window)
+                throw new Error('Closing the dashboard lost the live edit');
+            await Main.extensionManager.disableExtension(TARGET);
+            await sleep(800);
+            if (Main.layoutManager.panelBox.y !== Main.layoutManager.primaryMonitor.y)
+                throw new Error('Native layout survived disable');
+            await Main.extensionManager.enableExtension(TARGET);
+            await sleep(800);
+            if (Main.extensionManager.lookup(TARGET).stateObj._native?.profile.height !== 37)
+                throw new Error('Saved live layout missing after re-enable');
+            console.log('SMOKE Native layout, live edits on two displays, taskbar, switch, restore and reload passed');
+            return;
+        }
         if (hub.state.cpu.data !== null || hub.state.flatpak.data !== null)
             throw new Error('Hidden modules were queried');
         settings.set_boolean('enable-clipboard', true);
@@ -182,7 +400,6 @@ export default class SmokeDriver extends Extension {
         await sleep(650);
         if (launcher.window !== win || win.minimized)
             throw new Error('Second panel click did not restore the same window');
-        const ext = Main.extensionManager.lookup(TARGET).stateObj;
         const second = [...ext._extras.values()][0];
         if (!second)
             throw new Error('Second display has no launcher');
@@ -216,7 +433,7 @@ export default class SmokeDriver extends Extension {
             throw new Error(`Reopen failed ${reopened?.width}x${reopened?.height} ${hub._visible}`);
         console.log('SMOKE restored saved size and clipboard shortcut');
         const complete = GLib.build_filenamev([GLib.get_home_dir(), 'gtk-passed']);
-        for (let i = 0; i < 220 && !GLib.file_test(complete, GLib.FileTest.EXISTS); i++)
+        for (let i = 0; i < 480 && !GLib.file_test(complete, GLib.FileTest.EXISTS); i++)
             await sleep(250);
         if (!GLib.file_test(complete, GLib.FileTest.EXISTS))
             throw new Error('GTK controls failed or timed out');

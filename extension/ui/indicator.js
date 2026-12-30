@@ -45,6 +45,7 @@ class OpsDeckIndicator extends PanelMenu.Button {
 
         // Top bar
         const box = new St.BoxLayout({style_class: 'panel-status-indicators-box opsdeck-counters'});
+        this._icon = icon;
         this._fallbackIcon = new St.Icon({gicon: icon('compact'), style_class: 'system-status-icon'});
         box.add_child(this._fallbackIcon);
         this._counters = {};
@@ -104,6 +105,12 @@ class OpsDeckIndicator extends PanelMenu.Button {
         this.launcher.open('clipboard');
     }
 
+    setPanelMode(mode) {
+        this._mode = mode;
+        this._fallbackIcon.gicon = this._icon(mode === 'Grid' ? 'modules' : 'compact');
+        this._updateAll();
+    }
+
     _updateAll() {
         for (const id of COUNTERS)
             this._updateCounter(id);
@@ -114,7 +121,8 @@ class OpsDeckIndicator extends PanelMenu.Button {
             return;
         const {actor, text} = this._counters[id];
         const d = this._hub.display(id);
-        const show = !this._compact && this._settings.get_boolean('show-panel-counters') &&
+        const show = !this._compact &&
+            (this._mode ? this._mode === 'Counters' : this._settings.get_boolean('show-panel-counters')) &&
             this._settings.get_boolean(`show-${id}-counter`) &&
             d !== null &&
             !(d.quiet && this._settings.get_boolean('hide-zero-counters'));
