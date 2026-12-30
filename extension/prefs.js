@@ -6,6 +6,8 @@ import Gtk from 'gi://Gtk';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
+import {missingTool} from './lib/availability.js';
+
 const MODULES = [
     {id: 'system', title: 'System',
         subtitle: 'CPU, memory, disks, network, temperature and GPU of this machine.'},
@@ -51,7 +53,7 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
         page.add(panel);
         panel.add(this._switch(settings, 'show-panel-counters', 'Show counters'));
         for (const m of MODULES) {
-            if (['cpu', 'apt', 'flatpak'].includes(m.id))
+            if (['cpu', 'apt', 'flatpak'].includes(m.id) || missingTool(m.id))
                 continue; // Sampled only when visible.
             const row = this._switch(settings, `show-${m.id}-counter`, m.title);
             settings.bind('show-panel-counters', row, 'sensitive', Gio.SettingsBindFlags.GET);
@@ -88,9 +90,14 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
             const group = new Adw.PreferencesGroup({title: m.title, description: m.subtitle});
             page.add(group);
 
-            const enable = this._switch(settings, `enable-${m.id}`, 'Enabled');
+            const missing = missingTool(m.id);
+            const enable = missing
+                ? new Adw.ActionRow({title: 'Unavailable', subtitle: `Requires ${missing}`, sensitive: false})
+                : this._switch(settings, `enable-${m.id}`, 'Enabled');
             enable.add_prefix(new Gtk.Image({icon_name: `opsdeck-${m.id}`, pixel_size: 20}));
             group.add(enable);
+            if (missing)
+                continue;
 
             const extra = m.id === 'clipboard' ? [
                 this._spin(settings, 'clipboard-limit', 'Recent items', 'Up to 20 pinned items are kept separately.'),

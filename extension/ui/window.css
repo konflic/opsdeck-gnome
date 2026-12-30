@@ -47,5 +47,7 @@
 .opsdeck-level-critical progress { background: @error_bg_color; }
 .opsdeck-level-warn progress { background: @warning_bg_color; }
 .branch { padding: 2px 6px; min-height: 22px; }
+.opsdeck-disks > flowboxchild { padding: 0; }
+.opsdeck-disk { min-width: 172px; min-height: 172px; padding: 12px; }
 .disk-used { color: #3b7af7; }
 .disk-free { color: #21c4a1; }

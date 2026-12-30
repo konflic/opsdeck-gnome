@@ -7,6 +7,7 @@ import GioUnix from 'gi://GioUnix';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 
+import {missingTool} from '../lib/availability.js';
 import {Channel} from '../lib/channel.js';
 import {SOURCE_IDS} from '../lib/hub.js';
 import {Scope} from '../lib/scope.js';
@@ -27,7 +28,7 @@ function model(settings, scope, send) {
     const clipboard = Object.fromEntries(['copy', 'remove', 'clear', 'togglePin', 'toggleHidden'].map(action =>
         [action, id => send({type: 'clipboard', action, id})]));
     return {
-        state: Object.fromEntries(SOURCE_IDS.map(id => [id, {enabled: settings.get_boolean(`enable-${id}`),
+        state: Object.fromEntries(SOURCE_IDS.map(id => [id, {enabled: settings.get_boolean(`enable-${id}`) && !missingTool(id),
             data: null, details: null, detailKind: null}])),
         sources: {clipboard, apt: new AptSource(scope, settings), cpu: new CpuSource(scope), ports: new PortsSource(scope),
             docker: new DockerSource(scope), ssh: new SshSource(scope), flatpak: new FlatpakSource(scope)},
@@ -66,6 +67,10 @@ export function runWindow(onReady = null) {
             new GioUnix.OutputStream({fd: 1, close_fd: false}), receive, () => window.close());
         const send = msg => pipe.send(msg);
         const hub = model(settings, scope, send);
+        window.connect('notify::is-active', () => {
+            if (window.is_active)
+                send({type: 'availability'});
+        });
         const deck = new Deck({window, hub, settings, scope, send});
         function receive(msg) {
             if (msg.type === 'state') {

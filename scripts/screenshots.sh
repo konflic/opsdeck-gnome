@@ -23,6 +23,14 @@ export HOME="$SANDBOX/home" XDG_DATA_HOME="$SANDBOX/data" XDG_CONFIG_HOME="$SAND
 mkdir -p "$HOME/Desktop" "$XDG_RUNTIME_DIR" "$SANDBOX/raw" "$OUT"
 chmod 700 "$XDG_RUNTIME_DIR"
 
+# Keep the sample modules visible on desktops without Docker or Flatpak.
+mkdir -p "$HOME/bin"
+for tool in docker flatpak; do
+    printf '#!/bin/sh\nexit 1\n' > "$HOME/bin/$tool"
+    chmod +x "$HOME/bin/$tool"
+done
+export PATH="$HOME/bin:$PATH"
+
 gnome-extensions install --force "$ZIP"
 cp -r "$ROOT/scripts/screenshot-driver" "$XDG_DATA_HOME/gnome-shell/extensions/$DRIVER"
 
@@ -35,6 +43,7 @@ dbus-run-session -- bash -euo pipefail -c '
     SHELL_PID=$!
     for _ in $(seq 120); do
         grep -qE "SHOTS (DONE|FAIL)" "$LOG" && break
+        kill -0 "$SHELL_PID" 2>/dev/null || break
         sleep 0.5
     done
     kill "$SHELL_PID" 2>/dev/null || true
@@ -45,6 +54,7 @@ grep -q 'SHOTS DONE' "$LOG" || { grep -E 'SHOTS|ERROR|CRITICAL|WARNING.*Gtk' "$L
 
 # Crop screenshots to the GTK window frame reported by Mutter.
 IFS=, read -r left top width height < "$SANDBOX/raw/frame" || true
+IFS=, read -r px py pw ph < "$SANDBOX/raw/indicator" || true
 gjs -c "
 const {GdkPixbuf} = imports.gi;
 const raw = '$SANDBOX/raw', out = '$OUT';
@@ -54,13 +64,10 @@ const crop = (name, x = $left, y = $top, w = $width, h = $height) => {
     c.savev(\`\${out}/\${name}.png\`, 'png', [], []);
     return c;
 };
-const tabs = ['system', 'system-lower', 'ports', 'ssh', 'docker', 'clipboard', 'cpu', 'apt', 'flatpak', 'images', 'volumes', 'sources'].map(t => crop(t));
-crop('panel', 1180, 0, 420, 34);
-const pick = [tabs[0], tabs[2], tabs[4]];
-const gap = 24, w = $width, h = $height;
-const hero = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, true, 8, w * 3 + gap * 4, h + gap * 2);
-hero.fill(0x1e1e24ff);
-pick.forEach((p, i) => p.copy_area(0, 0, w, h, hero, gap + i * (w + gap), gap));
-hero.savev(\`\${out}/overview.png\`, 'png', [], []);
+for (const tab of ['system', 'system-dark', 'ports', 'ssh', 'docker', 'clipboard', 'cpu', 'apt',
+    'flatpak', 'images', 'volumes', 'sources', 'run'])
+    crop(tab);
+crop('panel', $px, $py, $pw, $ph);
+
 "
 ls -la "$OUT"

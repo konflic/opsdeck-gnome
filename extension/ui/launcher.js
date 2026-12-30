@@ -35,6 +35,7 @@ export class WindowLauncher {
 
     open(tab = null, monitor = global.display.get_current_monitor()) {
         this._monitor = monitor;
+        this._hub.syncAvailability();
         Main.overview.hide();
         if (!this._process) {
             const script = this._extension.dir.get_child('ui').get_child('main.js');
@@ -109,7 +110,10 @@ export class WindowLauncher {
             if (id === 'ports')
                 this._update('docker');
             this._update(id);
+        } else if (type === 'availability') {
+            this._hub.syncAvailability();
         } else if (type === 'refresh' && SOURCE_IDS.includes(id)) {
+            this._hub.syncAvailability();
             this._hub.refresh(id, {force: true});
         } else if (type === 'docker' && [null, 'images', 'volumes'].includes(kind)) {
             this._hub.selectDetails('docker', kind);

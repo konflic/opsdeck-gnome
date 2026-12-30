@@ -13,6 +13,7 @@
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {missingTool} from './lib/availability.js';
 import {Hub} from './lib/hub.js';
 import {Scope} from './lib/scope.js';
 import {AptSource} from './sources/apt.js';
@@ -42,7 +43,7 @@ export default class OpsDeckExtension extends Extension {
             flatpak: new FlatpakSource(this._scope),
             clipboard: new ClipboardSource(this._settings, this._scope),
         };
-        this._hub = new Hub(this._settings, this._scope, this._sources);
+        this._hub = new Hub(this._settings, this._scope, this._sources, missingTool);
         this._launcher = new WindowLauncher(this, this._hub);
         this._indicator = this._addIndicator(true);
         Main.panel.addToStatusArea(this.uuid, this._indicator);

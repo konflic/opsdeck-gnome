@@ -2,7 +2,7 @@
 
 import Gio from 'gi://Gio';
 import {SourceError} from '../lib/source.js';
-import {run, which} from '../lib/subprocess.js';
+import {run} from '../lib/subprocess.js';
 
 // Breadth-first assignment puts shared packages at the shallowest level.
 // Only the chosen parent crosses the Shell/window pipe. Full links are
@@ -64,8 +64,6 @@ export class AptSource {
     }
 
     async fetch() {
-        if (!which('dpkg-query') || !which('apt-mark'))
-            throw new SourceError('missing', 'APT is not installed');
         const tree = this._settings.get_boolean('apt-tree');
         const packages = await query(tree ? [] : ['--flat'], this._scope.cancellable);
         return tree ? packageForest(packages) : packages;

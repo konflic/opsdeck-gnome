@@ -5,6 +5,11 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GLibUnix from 'gi://GLibUnix';
 
+// GLib 2.88 exposes g_bytes_new_from_bytes as a static constructor.
+// Earlier GI bindings expose it on the bytes instance instead.
+const sliceBytes = GLib.Bytes.new_from_bytes ?? ((bytes, offset, length) =>
+    bytes.new_from_bytes(offset, length));
+
 export class Channel {
     constructor(input, output, receive, onClose) {
         this._reader = new Gio.DataInputStream({base_stream: input});
@@ -58,7 +63,7 @@ export class Channel {
                 if (count <= 0)
                     return this.close();
                 const remaining = this._writing.get_size() - count;
-                this._writing = remaining ? this._writing.new_from_bytes(count, remaining) : null;
+                this._writing = remaining ? sliceBytes(this._writing, count, remaining) : null;
             } catch {
                 this.close();
                 return;

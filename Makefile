@@ -23,10 +23,8 @@ test:
 
 pack: $(ZIP)
 
-$(ZIP): $(SRCS)
-	@mkdir -p dist
-	gnome-extensions pack extension --force --out-dir dist \
-		--extra-source=lib --extra-source=sources --extra-source=ui --extra-source=icons
+$(ZIP): $(SRCS) scripts/pack.sh
+	sh scripts/pack.sh dist
 
 install-icons:
 	gjs -m scripts/icons.js install "$(DATA_HOME)"

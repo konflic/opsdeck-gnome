@@ -33,6 +33,7 @@ const FAKE = {
         {id: 2, pinned: false, text: 'http://localhost:5173', time: Date.now() - 12000},
         {id: 3, pinned: false, files: true, text: '/home/alex/project.zip\n/home/alex/notes.md', time: Date.now() - 60000},
         {id: 4, pinned: false, hidden: true, time: Date.now() - 180000},
+        {id: 6, pinned: false, text: 'ssh deploy@bastion', time: Date.now() - 230000},
         {id: 5, pinned: false, text: "SELECT count(*) FROM orders WHERE status = 'paid';", time: Date.now() - 300000},
     ].map(item => ({hidden: false, ...item}))}),
     system: () => ({
@@ -55,6 +56,7 @@ const FAKE = {
     systemDetails: () => ({
         disks: [
             {device: '/dev/nvme0n1p2', mount: '/', fstype: 'ext4', used: 212 * GiB, free: 251 * GiB, size: 476 * GiB, pct: 45.8},
+            {device: '/dev/sda1', mount: '/data', fstype: 'ext4', used: 712 * GiB, free: 220 * GiB, size: 932 * GiB, pct: 76.4},
             {device: '/dev/nvme0n1p1', mount: '/boot/efi', fstype: 'vfat', used: 64 * MiB, free: 448 * MiB, size: 512 * MiB, pct: 12.5},
         ],
         gpus: [{vendor: 'nvidia', name: 'NVIDIA GeForce RTX 4070', util: 18, memUsed: 2.1 * GiB, memTotal: 8 * GiB, temp: 52, power: 21.4}],
@@ -65,8 +67,9 @@ const FAKE = {
         {pid: 51877, user: 'alex', cpu: 71, rss: 840 * MiB, command: 'cargo', own: true},
         {pid: 30442, user: 'alex', cpu: 34, rss: 2.3 * GiB, command: 'python3', own: true},
         {pid: 2210, user: 'alex', cpu: 12, rss: 610 * MiB, command: 'code', own: true},
+        {pid: 48212, user: 'alex', cpu: 8, rss: 163 * MiB, command: 'esbuild', own: true, parent: 48211},
         {pid: 1874, user: 'postgres', cpu: 6, rss: 180 * MiB, command: 'postgres', own: false},
-    ].map(p => ({...p, key: String(p.pid), state: 'R', threads: 8, parent: p.pid > 30000 ? 2210 : 1, uid: 1000,
+    ].map(p => ({...p, key: String(p.pid), state: 'R', threads: 8, parent: p.parent ?? (p.pid > 30000 ? 2210 : 1), uid: 1000,
         seconds: 900, time: '00:02:46', started: 'Mon Dec 21 09:00:00 2026'})),
 
     ports: () => [
@@ -117,8 +120,8 @@ const FAKE = {
     ],
     dockerDetails: kind => {
         if (kind === 'images')
-            return ['shop/api:dev', 'redis:7-alpine', 'postgres:16', 'nginx:1.27'].map((ref, i) => ({
-                name: ref, ref, id: 'sha256:' + '34ac987ee8cc167a'.repeat(4), shortId: '34ac987ee8cc',
+            return ['shop/api:dev', 'redis:7', 'postgres:17', 'nginx:1.27'].map((ref, i) => ({
+                name: ref, ref, id: 'sha256:' + (i + '4ac987ee8cc167a').repeat(4), shortId: i + '4ac987ee8cc',
                 created: '2026-12-20 15:06:04 +0000 UTC', size: ['183 MB', '40 MB', '411 MB', '86 MB'][i],
             }));
         if (kind === 'volumes')
@@ -156,6 +159,7 @@ export default class ScreenshotDriver extends Extension {
         await sleep(3000);
         const indicator = Main.panel.statusArea[TARGET];
         const hub = indicator._hub;
+        indicator._settings.set_value('popup-size', new GLib.Variant('(ii)', [896, 782]));
         indicator._settings.set_boolean('enable-clipboard', true);
         indicator._settings.set_boolean('show-clipboard-counter', true);
         for (const id of ['system', 'cpu', 'ports', 'ssh', 'docker', 'apt', 'flatpak', 'clipboard']) {
@@ -179,6 +183,9 @@ export default class ScreenshotDriver extends Extension {
             if (id === 'clipboard')
                 break;
         }
+        const [x, y] = indicator.get_transformed_position();
+        const [width, height] = indicator.get_transformed_size();
+        GLib.file_set_contents(`${OUT}/indicator`, [x, y, width, height].map(Math.round).join(','));
         await screenshot('panel');
     }
 

@@ -1,0 +1,40 @@
+# Dependencies and testing
+
+[Install OpsDeck](../README.md#install) · [User guide](guide.md)
+
+## Ubuntu Desktop
+
+The [Ubuntu 24.04 LTS](https://releases.ubuntu.com/noble/ubuntu-24.04.5.1-desktop-amd64.manifest) and [Ubuntu 26.04 LTS](https://releases.ubuntu.com/26.04/ubuntu-26.04.1-desktop-amd64.manifest) desktop image manifests include the tools for installation and the standard modules. Minimal installations and other distributions can differ.
+
+Run `sh install.sh` from the extracted source tree. It packages the extension with `gnome-extensions`, installs it for the current user, and renders the app icons with GJS. It needs no administrator access, package downloads, Git, Make or Node.js.
+
+The indicator runs in GNOME Shell. The window uses GJS, GTK 4, libadwaita and the GNOME bindings for GLib, GIO, Pango and Cairo. Icons use GdkPixbuf with SVG support. GNOME supplies `glib-compile-schemas` for settings and `gio open` for browser links.
+
+## Module availability
+
+OpsDeck checks local tools when it starts and when you open, refocus or refresh the window. Missing modules disappear from navigation and stop polling. **Settings → Modules** shows what is missing. Reopen Settings after installing a tool. Your saved switches still apply, so a module you disabled stays off.
+
+| Feature | Tools and behavior |
+| --- | --- |
+| System | Linux procfs, sysfs and filesystem queries. NVIDIA readings use `nvidia-smi` when available and the GPU is awake. |
+| CPU | `ps` from procps. Without `top`, the view uses lifetime CPU averages. |
+| Ports | `ss` from iproute2. |
+| SSH | `who` for incoming sessions, `ss` for outgoing connections. Either enables the view. |
+| Process actions | `kill` and `pkill` from procps. |
+| APT | APT, system Python 3 and `python3-apt`. The helper reads local metadata on demand. |
+| Docker | The `docker` client enables the view. Connection and permission errors appear inside it. Interactive actions also need a terminal. |
+| Flatpak | The `flatpak` client enables the view even with no apps installed. |
+| Clipboard | GNOME Shell clipboard APIs. Opt in under Modules. |
+| Multiple monitors | Uses Dash to Panel when present. Otherwise OpsDeck provides its own secondary indicators. |
+
+Terminal actions support GNOME Terminal on Ubuntu 24.04 and `xdg-terminal-exec` and Ptyxis on Ubuntu 26.04.
+
+## Development
+
+- `make test` runs the GJS tests, SVG rendering, large-message and terminal checks, and schema validation.
+- `make pack` writes the installable ZIP to `dist/`.
+- `make smoke` uses a temporary home and private D-Bus session to exercise two virtual displays. Docker, Flatpak, terminal and browser actions use test doubles.
+- `make screenshots` captures the window in a separate GNOME session with sample data.
+- `npm ci` and `make lint` run ESLint.
+
+The Makefile uses Python 3 to read metadata. The desktop tests require Bash, `dbus-run-session` and a working headless GNOME Shell. OpsDeck 1.5.1 was exercised on GNOME Shell 46 and 50, including the two different GLib byte slicing APIs used for large window updates.

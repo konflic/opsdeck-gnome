@@ -22,8 +22,9 @@ const _whichCache = new Map();
  * installed after login (docker, nvidia-smi, ...) is picked up on next use.
  */
 export function which(name) {
-    if (_whichCache.has(name))
-        return _whichCache.get(name);
+    const cached = _whichCache.get(name);
+    if (cached && GLib.file_test(cached, GLib.FileTest.IS_EXECUTABLE))
+        return cached;
     let path = GLib.find_program_in_path(name);
     if (!path) {
         path = FALLBACK_DIRS

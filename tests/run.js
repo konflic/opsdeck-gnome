@@ -15,6 +15,7 @@ import {Emitter} from '../extension/lib/emitter.js';
 import {escalate, isGone, isSessionCritical, signalBlocker} from '../extension/lib/process.js';
 import {self} from '../extension/lib/subprocess.js';
 import {Scope} from '../extension/lib/scope.js';
+import {missingTool} from '../extension/lib/availability.js';
 import {Hub, SOURCE_IDS} from '../extension/lib/hub.js';
 import {cpuPercent, describeCmdline, formatBytes, formatRate, netRates, parseLoadavg, parseMeminfo, parseMounts, parseNetDev,
     parseNvidiaSmi, parseProcStat, parseTop, parseTopMem, parseUptime, pickCpuTemp} from '../extension/lib/procfs.js';
@@ -55,6 +56,16 @@ function eq(actual, expected, what = '') {
 // ── lib ───────────────────────────────────────────────────────────────────
 test('the deck provides the eight local modules', () => {
     eq(SOURCE_IDS, ['system', 'cpu', 'ports', 'ssh', 'docker', 'apt', 'flatpak', 'clipboard']);
+});
+
+test('module discovery checks only its required tools and accepts partial SSH support', () => {
+    const installed = new Set(['who', 'apt', 'ps']);
+    const find = name => installed.has(name);
+    eq(SOURCE_IDS.filter(id => !missingTool(id, find, () => false)), ['system', 'cpu', 'ssh', 'clipboard']);
+    eq(missingTool('apt', find, () => true), null);
+    installed.add('ss').add('docker').add('flatpak');
+    installed.delete('who');
+    eq(SOURCE_IDS.filter(id => missingTool(id, find, () => true)), []);
 });
 
 test('Trees start folded, keep individual choices, and bulk actions apply to new parents', () => {
@@ -752,6 +763,38 @@ async function asyncTests() {
             eq(hub.state.docker.details, ['volumes']);
             eq(hub.display('docker').value, 0);
         });
+        hub.destroy();
+        sc.dispose();
+    }
+
+    {
+        const sc = new Scope();
+        const settings = fakeSettings({'enable-docker': true});
+        const sources = makeSources({fetch: async () => []});
+        let installed = false;
+        let polls = 0;
+        sources.docker = {fetch: async () => [++polls], count: data => data.length};
+        const hub = new Hub(settings, sc, sources, id => id === 'docker' && !installed);
+        hub.start();
+        test('missing tools disable polling without changing preferences', () => {
+            eq([hub.state.docker.enabled, polls, settings.get_boolean('enable-docker')], [false, 0, true]);
+        });
+        installed = true;
+        hub.syncAvailability();
+        hub.syncAvailability();
+        await tick();
+        test('newly installed tools activate once and expose the panel count', () => {
+            eq([hub.state.docker.enabled, polls, hub.display('docker').text], [true, 1, '1']);
+        });
+        installed = false;
+        hub.syncAvailability();
+        test('removing a tool clears its state and panel count', () => {
+            eq([hub.state.docker.enabled, hub.state.docker.data, hub.display('docker')], [false, null, null]);
+        });
+        settings.set('enable-docker', false);
+        installed = true;
+        hub.syncAvailability();
+        test('reinstalling a tool honors a disabled module', () => eq([hub.state.docker.enabled, polls], [false, 1]));
         hub.destroy();
         sc.dispose();
     }

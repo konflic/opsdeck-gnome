@@ -45,11 +45,12 @@ export class Hub extends Emitter {
      * @param {import('./scope.js').Scope} scope
      * @param {Record<string, object>} sources
      */
-    constructor(settings, scope, sources) {
+    constructor(settings, scope, sources, missingTool = () => null) {
         super();
         this._settings = settings;
         this._scope = scope;
         this.sources = sources;
+        this._missingTool = missingTool;
         this._visible = null;
         this._timers = {};
         this._generation = {};
@@ -76,6 +77,10 @@ export class Hub extends Emitter {
     }
 
     start() {
+        this.syncAvailability();
+    }
+
+    syncAvailability() {
         for (const sourceId of SOURCE_IDS)
             this._applyEnabled(sourceId);
     }
@@ -220,7 +225,10 @@ export class Hub extends Emitter {
 
     _applyEnabled(sourceId) {
         const sourceState = this.state[sourceId];
-        sourceState.enabled = this._settings.get_boolean(`enable-${sourceId}`);
+        const enabled = this._settings.get_boolean(`enable-${sourceId}`) && !this._missingTool(sourceId);
+        if (enabled === sourceState.enabled)
+            return;
+        sourceState.enabled = enabled;
         if (sourceState.enabled) {
             const source = this.sources[sourceId];
             if (source.watch)

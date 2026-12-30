@@ -105,6 +105,7 @@ dbus-run-session -- bash -euo pipefail -c '
     SHELL_PID=$!
     for _ in $(seq 160); do
         grep -qE "SMOKE (DONE|FAIL)" "$LOG" && break
+        kill -0 "$SHELL_PID" 2>/dev/null || break
         sleep 0.5
     done
     kill "$SHELL_PID" 2>/dev/null || true

@@ -62,17 +62,28 @@ export class SystemView extends SourceView {
             return;
         }
 
-        const disks = card('Disks');
-        if (!details.disks.length)
-            disks.append(label('No mounted disks available', 'opsdeck-meta'));
+        this.heading(list, 'Disks');
+        if (!details.disks.length) {
+            list.append(label('No mounted disks available', 'opsdeck-meta'));
+            return;
+        }
+        const disks = new Gtk.FlowBox({selection_mode: Gtk.SelectionMode.NONE, homogeneous: true,
+            min_children_per_line: 1, column_spacing: 10, row_spacing: 10, halign: Gtk.Align.START,
+            css_classes: ['opsdeck-disks']});
         for (const disk of details.disks)
-            disks.append(this._diskRow(disk));
+            disks.append(this._diskTile(disk));
         list.append(disks);
     }
 
-    _diskRow({mount, device, fstype, pct: percent, used, free}) {
-        const row = hbox({spacing: 16, hexpand: true});
-        const pie = new Gtk.DrawingArea({content_width: 72, content_height: 72, valign: Gtk.Align.CENTER});
+    _diskTile({mount, device, fstype, pct: percent, used, free}) {
+        const tile = vbox({spacing: 4, css_classes: ['card', 'opsdeck-disk'],
+            halign: Gtk.Align.START, valign: Gtk.Align.START, tooltip_text: `${mount} · ${device} · ${fstype}`});
+        const head = hbox();
+        head.append(label(mount, 'opsdeck-row-title', {hexpand: true, max_width_chars: 12}));
+        head.append(label(pct(percent), `heading opsdeck-level-${usageLevel(percent)}`));
+        tile.append(head);
+        tile.append(label(`${device} · ${fstype}`, 'opsdeck-meta', {max_width_chars: 22}));
+        const pie = new Gtk.DrawingArea({content_width: 82, content_height: 82, vexpand: true});
         pie.set_draw_func((_area, cr, width, height) => {
             const start = -Math.PI / 2;
             const split = start + Math.PI * 2 * percent / 100;
@@ -86,21 +97,15 @@ export class SystemView extends SourceView {
             cr.arc(0, 0, radius, start, split);
             cr.fill();
         });
-        row.append(pie);
-        const info = vbox({hexpand: true, spacing: 4});
-        const heading = hbox();
-        heading.append(label(mount, 'opsdeck-row-title', {hexpand: true, tooltip_text: mount}));
-        heading.append(label(`${pct(percent)} used`, `heading opsdeck-level-${usageLevel(percent)}`));
-        info.append(heading);
-        info.append(label(`${device} · ${fstype} · ${formatBytes(used + free)} usable`, 'opsdeck-meta'));
-        const legend = hbox({spacing: 5});
-        legend.append(label('●', 'disk-used'));
-        legend.append(label(`${formatBytes(used)} used`));
-        legend.append(label('●', 'disk-free', {margin_start: 10}));
-        legend.append(label(`${formatBytes(free)} available`));
-        info.append(legend);
-        row.append(info);
-        return row;
+        tile.append(pie);
+        for (const [title, color, bytes] of [['Used', 'disk-used', used], ['Available', 'disk-free', free]]) {
+            const line = hbox({spacing: 5});
+            line.append(label('●', color));
+            line.append(label(title, 'opsdeck-meta', {hexpand: true}));
+            line.append(label(formatBytes(bytes), 'opsdeck-meta'));
+            tile.append(line);
+        }
+        return tile;
     }
 
     _gpuCard(g) {
