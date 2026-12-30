@@ -10,7 +10,8 @@ all: lint test pack
 lint:
 	npx eslint extension tests scripts eslint.config.js
 
-test:
+test: pack
+	python3 -IB tests/updates.py
 	gjs -m tests/run.js
 	gjs -m tests/icons.js
 	timeout 10s gjs -m tests/channel.js

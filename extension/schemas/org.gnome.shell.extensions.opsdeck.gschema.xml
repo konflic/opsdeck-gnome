@@ -196,6 +196,25 @@
       <summary>Require a second click to kill, stop or restart</summary>
     </key>
 
+    <!-- Updates -->
+    <key name="update-checks" type="b">
+      <default>true</default>
+    </key>
+    <key name="update-install" type="b">
+      <default>false</default>
+    </key>
+    <key name="update-frequency" type="s">
+      <choices><choice value="daily"/><choice value="weekly"/></choices>
+      <default>'daily'</default>
+    </key>
+    <key name="update-channel" type="s">
+      <choices><choice value="stable"/><choice value="preview"/></choices>
+      <default>'stable'</default>
+    </key>
+    <key name="update-result" type="s">
+      <default>'{}'</default>
+    </key>
+
     <!-- UI state -->
     <key name="popup-size" type="(ii)">
       <default>(840, 620)</default>

@@ -95,6 +95,7 @@ fi
 
 export OPSDECK_UUID="$UUID" OPSDECK_SHOTS="${2:-}" LOG DRIVER
 dbus-run-session -- bash -euo pipefail -c '
+    gsettings --schemadir "$XDG_DATA_HOME/gnome-shell/extensions/$OPSDECK_UUID/schemas" set org.gnome.shell.extensions.opsdeck update-checks false
     gsettings set org.gnome.shell disable-user-extensions false
     if [[ -n "$DASH_UUID" ]]; then
         gsettings set org.gnome.shell enabled-extensions "[\"$DASH_UUID\", \"$OPSDECK_UUID\", \"$DRIVER\"]"

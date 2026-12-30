@@ -10,12 +10,14 @@
 // Every async resource hangs off a single Scope that disable() disposes first,
 // so no timer or subprocess outlives the extension.
 
+import {PACKAGE_VERSION} from 'resource:///org/gnome/shell/misc/config.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {missingTool} from './lib/availability.js';
 import {Hub} from './lib/hub.js';
 import {Scope} from './lib/scope.js';
+import {scheduleUpdates} from './lib/updates.js';
 import {AptSource} from './sources/apt.js';
 import {ClipboardSource} from './sources/clipboard.js';
 import {CpuSource} from './sources/cpu.js';
@@ -59,6 +61,8 @@ export default class OpsDeckExtension extends Extension {
         this._aptTreeSignal = this._settings.connect('changed::apt-tree', () =>
             this._hub.refresh('apt', {force: true}));
         this._hub.start();
+        scheduleUpdates(this._settings, this, PACKAGE_VERSION, this._scope,
+            message => Main.notify('OpsDeck', message));
     }
 
     _addIndicator(primary, compact = false) {

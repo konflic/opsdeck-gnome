@@ -4,9 +4,11 @@ import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
 
+import {PACKAGE_VERSION} from 'resource:///org/gnome/Shell/Extensions/js/misc/config.js';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
 import {missingTool} from './lib/availability.js';
+import {lastUpdate, runUpdate, updateMessage} from './lib/updates.js';
 
 const MODULES = [
     {id: 'system', title: 'System',
@@ -41,6 +43,7 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
 
         window.add(this._generalPage(settings));
         window.add(this._modulesPage(settings));
+        window.add(this._updatesPage(settings));
     }
 
     _generalPage(settings) {
@@ -124,6 +127,112 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
                 group.add(row);
             }
         }
+        return page;
+    }
+
+    _updatesPage(settings) {
+        const page = new Adw.PreferencesPage({title: 'Updates', icon_name: 'opsdeck-refresh'});
+        const releases = new Adw.PreferencesGroup({title: 'GitHub Releases',
+            description: 'Checks konflic/opsdeck-gnome on GitHub. No account is needed.'});
+        page.add(releases);
+        const current = new Adw.ActionRow({use_markup: false});
+        const check = new Gtk.Button({label: 'Check now', valign: Gtk.Align.CENTER});
+        current.add_suffix(check);
+        releases.add(current);
+        const install = new Gtk.Button({valign: Gtk.Align.CENTER, css_classes: ['suggested-action']});
+        const available = new Adw.ActionRow({title: 'New release', use_markup: false});
+        available.add_suffix(install);
+        releases.add(available);
+
+        const options = new Adw.PreferencesGroup({title: 'Preferences'});
+        page.add(options);
+        options.add(this._switch(settings, 'update-checks', 'Automatically check for updates'));
+        for (const row of [
+            this._comboRow(settings, 'update-frequency', 'Check frequency', ['daily', 'weekly'], ['Daily', 'Weekly']),
+            this._switch(settings, 'update-install', 'Automatically install updates',
+                'Back up the current version and install verified packages for your next login.'),
+        ]) {
+            settings.bind('update-checks', row, 'sensitive', Gio.SettingsBindFlags.GET);
+            options.add(row);
+        }
+        options.add(this._comboRow(settings, 'update-channel', 'Update channel',
+            ['stable', 'preview'], ['Stable', 'Stable and release candidates']));
+
+        const recovery = new Adw.PreferencesGroup({title: 'Recovery',
+            description: 'Updates keep your settings. Log out and back in after installing or restoring a version.'});
+        page.add(recovery);
+        const rollback = new Adw.ActionRow({title: 'Previous version', use_markup: false});
+        const restore = new Gtk.Button({label: 'Roll back', valign: Gtk.Align.CENTER});
+        rollback.add_suffix(restore);
+        recovery.add(rollback);
+
+        const backup = this.dir.get_parent().get_parent().resolve_relative_path('opsdeck-updates/previous');
+        const readVersion = dir => {
+            try {
+                const [, bytes] = dir.get_child('metadata.json').load_contents(null);
+                return JSON.parse(new TextDecoder().decode(bytes))['version-name'];
+            } catch {
+                return null;
+            }
+        };
+        let busy = false;
+        const refresh = () => {
+            const installed = readVersion(this.dir);
+            const previous = readVersion(backup);
+            const last = lastUpdate(settings);
+            const result = last.channel === settings.get_string('update-channel') ? last : {};
+            current.title = `OpsDeck ${installed ?? ''}`;
+            current.subtitle = updateMessage(result);
+            if (result.time)
+                current.subtitle += `\n${new Date(result.time).toLocaleString()}`;
+            available.visible = Boolean(result.available && result.available !== installed);
+            install.label = `Install ${result.available ?? ''}`;
+            restore.visible = Boolean(previous && previous !== installed);
+            rollback.subtitle = restore.visible ? `OpsDeck ${previous}` : 'No previous update to restore';
+        };
+        const execute = async (action, expected) => {
+            if (busy)
+                return;
+            busy = true;
+            page.sensitive = false;
+            current.subtitle = action === 'check' ? 'Checking GitHub…' : 'Preparing files…';
+            try {
+                await runUpdate(settings, this.dir, PACKAGE_VERSION, action, expected);
+            } finally {
+                busy = false;
+                page.sensitive = true;
+                refresh();
+            }
+        };
+        check.connect('clicked', () => execute('check'));
+        install.connect('clicked', () => execute('install', lastUpdate(settings).available));
+        restore.connect('clicked', () => {
+            const target = readVersion(backup);
+            const hasUpdater = backup.resolve_relative_path('lib/updater.py').query_exists(null);
+            const dialog = new Adw.MessageDialog({transient_for: page.get_root(), modal: true,
+                heading: `Restore OpsDeck ${target}?`,
+                body: hasUpdater ? 'This replaces the installed version and turns off automatic installation.'
+                    : 'This older version has no updater. Install a newer version manually to get updates again.'});
+            dialog.add_response('cancel', 'Cancel');
+            dialog.add_response('restore', 'Roll back');
+            dialog.default_response = dialog.close_response = 'cancel';
+            dialog.connect('response', (_dialog, response) => {
+                if (response === 'restore')
+                    execute('rollback', target);
+            });
+            dialog.present();
+        });
+        let ids;
+        page.connect('map', () => {
+            refresh();
+            ids = ['update-channel', 'update-result'].map(key =>
+                settings.connect(`changed::${key}`, () => {
+                    if (!busy)
+                        refresh();
+                }));
+        });
+        page.connect('unmap', () => ids.forEach(id => settings.disconnect(id)));
+        refresh();
         return page;
     }
 

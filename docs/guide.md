@@ -4,6 +4,17 @@
 
 Click the panel indicator on any monitor to open OpsDeck there. If the window is already open, it moves with your current view intact. It remembers the last module, size and maximized state. Secondary displays use Dash to Panel when available or a compact button in the upper-right corner.
 
+## Updates
+
+Open **Settings → Updates** to see the installed version and the last result. **Check now** works even with automatic checks off. When a release is available, choose **Install** and log out and back in to load the new Shell code. Save any clipboard entries you need before logging out.
+
+- **Automatically check for updates** is on by default. Choose daily or weekly. Checks run while the extension is enabled, starting a minute after login when due. Failed checks retry after about an hour.
+- **Automatically install updates** is off by default. Turn it on to download and install a newer version during scheduled checks. Manual checks always wait for your confirmation.
+- **Stable** skips prereleases. **Stable and release candidates** also accepts versions such as `1.7.0-rc.1`. Returning to Stable never downgrades the installed version.
+- **Roll back** restores the previous installation from a local backup and turns off automatic installation. It works offline. A separate manual installation with `install.sh` does not create a backup.
+
+Checks request the public release list from GitHub. Downloads use GitHub’s release asset service. GitHub sees normal connection information, including your IP address. OpsDeck sends no settings, clipboard items or system inventory. Turn off automatic checks to prevent scheduled requests.
+
 ## System
 
 The panel can show CPU usage, memory usage or CPU temperature. The System view shows per-core activity, swap, GPU readings and network rates. Each disk tile shows a mount point, device, filesystem and the share of usable space in use. Tiles wrap as the window narrows.

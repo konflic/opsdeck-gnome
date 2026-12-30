@@ -15,6 +15,7 @@ import {Emitter} from '../extension/lib/emitter.js';
 import {escalate, isGone, isSessionCritical, signalBlocker} from '../extension/lib/process.js';
 import {self} from '../extension/lib/subprocess.js';
 import {Scope} from '../extension/lib/scope.js';
+import {updateDue} from '../extension/lib/updates.js';
 import {missingTool} from '../extension/lib/availability.js';
 import {Hub, SOURCE_IDS} from '../extension/lib/hub.js';
 import {cpuPercent, describeCmdline, formatBytes, formatRate, netRates, parseLoadavg, parseMeminfo, parseMounts, parseNetDev,
@@ -56,6 +57,25 @@ function eq(actual, expected, what = '') {
 // ── lib ───────────────────────────────────────────────────────────────────
 test('the deck provides the eight local modules', () => {
     eq(SOURCE_IDS, ['system', 'cpu', 'ports', 'ssh', 'docker', 'apt', 'flatpak', 'clipboard']);
+});
+
+test('automatic checks respect frequency, channel, retry delays and opt-out', () => {
+    const start = 1000000000;
+    const values = {'update-checks': true, 'update-frequency': 'daily', 'update-channel': 'stable'};
+    const settings = {get_boolean: k => values[k], get_string: k => values[k]};
+    eq(updateDue(settings, start), true);
+    const last = {channel: 'stable', time: start};
+    values['update-result'] = JSON.stringify(last);
+    eq(updateDue(settings, start + 86400000 - 1), false);
+    eq(updateDue(settings, start + 86400000), true);
+    values['update-frequency'] = 'weekly';
+    eq(updateDue(settings, start + 86400000), false);
+    values['update-result'] = JSON.stringify({...last, error: 'Offline'});
+    eq(updateDue(settings, start + 3600000), true);
+    values['update-channel'] = 'preview';
+    eq(updateDue(settings, start), true);
+    values['update-checks'] = false;
+    eq(updateDue(settings, start), false);
 });
 
 test('module discovery checks only its required tools and accepts partial SSH support', () => {

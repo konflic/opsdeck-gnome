@@ -29,9 +29,17 @@ OpsDeck checks local tools when it starts and when you open, refocus or refresh 
 
 Terminal actions support GNOME Terminal on Ubuntu 24.04 and `xdg-terminal-exec` and Ptyxis on Ubuntu 26.04.
 
+## Update packages
+
+The updater uses system Python 3 and its standard library, GLib’s schema compiler and the Linux filesystem operation for exchanging two directories. It runs under your own account. It only updates a regular installation under `$XDG_DATA_HOME/gnome-shell/extensions` (normally `~/.local/share/gnome-shell/extensions`). The source checkout stays untouched.
+
+Release tags must match the metadata version, for example `v1.6.0` or `v1.7.0-rc.1`. The [release workflow](../.github/workflows/release.yml) packages the tracked extension directory, runs the update tests and publishes the ZIP on GitHub Releases. Release candidates are marked as prereleases.
+
+The helper verifies the ZIP against GitHub’s SHA-256 digest and checks the extension ID, version, Shell compatibility and schemas before replacing files. The digest protects against corruption. The repository and GitHub release permissions remain the trust boundary. The last backup lives in `$XDG_DATA_HOME/gnome-shell/opsdeck-updates/previous`. Settings remain in GSettings.
+
 ## Development
 
-- `make test` runs the GJS tests, SVG rendering, large-message and terminal checks, and schema validation.
+- `make test` exercises installation and rollback with a simulated GitHub API and runs the GJS tests, SVG rendering, large-message and terminal checks, and schema validation.
 - `make pack` writes the installable ZIP to `dist/`.
 - `make smoke` uses a temporary home and private D-Bus session to exercise two virtual displays. Docker, Flatpak, terminal and browser actions use test doubles.
 - `make screenshots` captures the window in a separate GNOME session with sample data.

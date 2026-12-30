@@ -25,6 +25,10 @@ Log out and back in, then run `gnome-extensions enable opsdeck@nasif-naseef.gith
 
 Click the indicator on any monitor to bring the same resizable window there. Choose modules in **Settings**. Docker, Flatpak and APT appear when their tools are installed.
 
+## Updates
+
+**Settings → Updates** checks [GitHub Releases](https://github.com/konflic/opsdeck-gnome/releases) daily. Automatic installation is off by default. Choose **Check now**, change the schedule or restore the previous version. [How updates work](docs/guide.md#updates)
+
 ## Modules
 
 | View | What you can do |
