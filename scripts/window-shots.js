@@ -14,6 +14,37 @@ const sleep = ms => new Promise(resolve => {
 
 async function capture({deck, hub, window}) {
     // This driver only uses sample data. Never query real PIDs or containers.
+    const activity = {
+        'All sources': [50, '14:32:19', 6, 2], 'Kernel': [50, '14:32:13', 2, 1],
+        'User session': [50, '14:32:08', 0, 0], 'USB & disks': [18, '14:31:06', 1, 0],
+        'GNOME Shell': [39, '14:30:52', 0, 0], 'Services': [50, '14:31:40', 2, 0],
+        'Network': [50, '14:32:19', 3, 0], 'Login & SSH': [12, '14:22:05', 0, 0],
+        'Bluetooth': [23, '14:21:48', 0, 0], 'Docker': [50, '14:26:15', 1, 1],
+        'APT services': [4, '14:02:24', 0, 0],
+    };
+    hub.sources.logs.summary = async name => {
+        const [count, time, warnings, errors] = activity[name];
+        return {count, last: `2026-04-23 ${time}`, warnings, errors};
+    };
+    hub.sources.logs.follow = () => {};
+    hub.sources.logs.fetch = async () => ({cursor: 'older', entries: [
+        'Connection active on wlan0',
+        'Updated DNS configuration',
+        'DHCP lease acquired for 192.0.2.10',
+        'Connected to access point Office',
+        'Starting authentication',
+        'Scanning for available wireless networks',
+        'Retrying connection to Office',
+        'Wi-Fi signal weak on wlan0',
+        'Requesting a new DHCP lease',
+        'Device wlan0 changed state from connected to disconnected',
+        'Wi-Fi connection lost on wlan0. Retrying in 5 seconds.',
+        'Using saved connection profile Office',
+    ].map((message, index) => ({
+        key: String(index), timestamp: `2026-04-23 14:32:${String(19 - index).padStart(2, '0')}`,
+        program: 'NetworkManager', pid: '804', unit: '', message,
+        level: [7, 10].includes(index) ? 'Warning' : 'Info',
+    }))});
     hub.sources.cpu.fetchRow = async p => p;
     hub.sources.ports.fetchRow = async p => p.own;
     hub.sources.ssh.fetchRow = async session => session.own;
@@ -37,7 +68,7 @@ async function capture({deck, hub, window}) {
             await sleep(100);
     };
     const style = Adw.StyleManager.get_default();
-    for (const id of ['system', 'system-dark', 'cpu', 'ports', 'ssh', 'docker', 'images', 'volumes', 'apt', 'sources', 'flatpak', 'clipboard']) {
+    for (const id of ['system', 'system-dark', 'cpu', 'ports', 'ssh', 'docker', 'images', 'volumes', 'apt', 'sources', 'flatpak', 'logs', 'clipboard']) {
         style.color_scheme = ['system-dark', 'cpu', 'docker', 'images', 'volumes', 'flatpak'].includes(id)
             ? Adw.ColorScheme.FORCE_DARK : Adw.ColorScheme.FORCE_LIGHT;
         const tab = id === 'sources' ? 'apt' : ['images', 'volumes'].includes(id) ? 'docker' : id.split('-')[0];
@@ -50,13 +81,18 @@ async function capture({deck, hub, window}) {
         await sleep(900);
         if (id === 'cpu' || id === 'apt')
             view._foldAll.emit('clicked');
-        if (!['system', 'clipboard'].includes(tab)) {
+        if (!['system', 'clipboard', 'logs'].includes(tab)) {
             const rows = [...view._list].filter(w => w.has_css_class('opsdeck-expandable'));
             const row = rows[['ports', 'cpu', 'apt'].includes(id) ? 1 : 0];
             const header = row.get_first_child();
             (header.has_css_class('opsdeck-summary') ? header : header.get_last_child()).emit('clicked');
         }
         await save(id);
+        if (id === 'logs') {
+            view.open('Network');
+            await save('stream');
+            view.windows.get('Network').window.close();
+        }
         if (id === 'images') {
             view._imageDialog(hub.state.docker.details[0], 'preview', false);
             const dialog = [...Gtk.Window.get_toplevels()].find(w => w.transient_for === window);

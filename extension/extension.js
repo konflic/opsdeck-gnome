@@ -61,6 +61,7 @@ export default class OpsDeckExtension extends Extension {
         this._aptTreeSignal = this._settings.connect('changed::apt-tree', () =>
             this._hub.refresh('apt', {force: true}));
         this._hub.start();
+        this._sources.system.watchDisks(() => this._hub.refreshVisibleDetails('system'));
         scheduleUpdates(this._settings, this, PACKAGE_VERSION, this._scope,
             message => Main.notify('OpsDeck', message));
     }

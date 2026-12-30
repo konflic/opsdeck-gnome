@@ -16,8 +16,9 @@ OpsDeck checks local tools when it starts and when you open, refocus or refresh 
 
 | Feature | Tools and behavior |
 | --- | --- |
-| System | Linux procfs, sysfs and filesystem queries. NVIDIA readings use `nvidia-smi` when available and the GPU is awake. |
+| System | Linux procfs, sysfs and filesystem queries. GNOME reports media changes. The standard `lsblk` tool from util-linux adds USB labels, physical capacity and unmounted drives. NVIDIA readings use `nvidia-smi` when available and the GPU is awake. |
 | CPU | `ps` from procps. Without `top`, the view uses lifetime CPU averages. |
+| Logs | `journalctl` from systemd. The GTK dashboard reads summaries on demand. Each live text window follows its source with your existing journal permissions. |
 | Ports | `ss` from iproute2. |
 | SSH | `who` for incoming sessions, `ss` for outgoing connections. Either enables the view. |
 | Process actions | `kill` and `pkill` from procps. |
@@ -45,4 +46,4 @@ The helper verifies the ZIP against GitHub’s SHA-256 digest and checks the ext
 - `make screenshots` captures the window in a separate GNOME session with sample data.
 - `npm ci` and `make lint` run ESLint.
 
-The Makefile uses Python 3 to read metadata. The desktop tests require Bash, `dbus-run-session` and a working headless GNOME Shell. OpsDeck 1.5.1 was exercised on GNOME Shell 46 and 50, including the two different GLib byte slicing APIs used for large window updates.
+The Makefile uses Python 3 to read metadata. The desktop tests require Bash, `dbus-run-session` and a working headless GNOME Shell. The 1.8.0 desktop tests ran on GNOME Shell 46, including simultaneous log windows and a burst of 2,050 messages. Version 1.5.1 was also tested on GNOME Shell 50.

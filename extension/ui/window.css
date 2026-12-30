@@ -51,3 +51,9 @@
 .opsdeck-disk { min-width: 172px; min-height: 172px; padding: 12px; }
 .disk-used { color: #3b7af7; }
 .disk-free { color: #21c4a1; }
+.log-source { padding: 8px 12px; }
+.opsdeck-chip-warnings { color: @warning_color; }
+.opsdeck-chip-errors { color: @error_color; }
+.log-controls { margin: 10px 12px; }
+.log-stream { font-family: monospace; font-size: 0.94em; }
+.log-footer { margin: 6px 12px; }

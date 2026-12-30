@@ -55,9 +55,10 @@ const FAKE = {
     }),
     systemDetails: () => ({
         disks: [
+            {device: '/dev/sdb1', mount: '/media/alex/Live', fstype: 'iso9660', readOnly: true,
+                kind: 'USB', name: 'Rescue', size: 2.1 * GiB, capacity: 7.5 * GiB},
             {device: '/dev/nvme0n1p2', mount: '/', fstype: 'ext4', used: 212 * GiB, free: 251 * GiB, size: 476 * GiB, pct: 45.8},
             {device: '/dev/sda1', mount: '/data', fstype: 'ext4', used: 712 * GiB, free: 220 * GiB, size: 932 * GiB, pct: 76.4},
-            {device: '/dev/nvme0n1p1', mount: '/boot/efi', fstype: 'vfat', used: 64 * MiB, free: 448 * MiB, size: 512 * MiB, pct: 12.5},
         ],
         gpus: [{vendor: 'nvidia', name: 'NVIDIA GeForce RTX 4070', util: 18, memUsed: 2.1 * GiB, memTotal: 8 * GiB, temp: 52, power: 21.4}],
     }),
@@ -176,8 +177,10 @@ export default class ScreenshotDriver extends Extension {
             while (!GLib.file_test(marker, GLib.FileTest.EXISTS))
                 await sleep(100);
             const id = new TextDecoder().decode(GLib.file_get_contents(marker)[1]);
-            const rect = indicator.launcher.window.get_frame_rect();
-            GLib.file_set_contents(`${OUT}/frame`, [rect.x, rect.y, rect.width, rect.height].join(','));
+            const stream = id === 'stream';
+            const rect = (stream ? global.display.focus_window : indicator.launcher.window).get_frame_rect();
+            const file = stream ? 'stream-frame' : 'frame';
+            GLib.file_set_contents(`${OUT}/${file}`, [rect.x, rect.y, rect.width, rect.height].join(','));
             await screenshot(id);
             GLib.unlink(marker);
             if (id === 'clipboard')

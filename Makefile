@@ -13,6 +13,7 @@ lint:
 test: pack
 	python3 -IB tests/updates.py
 	gjs -m tests/run.js
+	gjs -m tests/logs.js
 	gjs -m tests/icons.js
 	timeout 10s gjs -m tests/channel.js
 	@# Terminal fallback, against fake launchers on a sandboxed PATH.

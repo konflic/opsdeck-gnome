@@ -1,12 +1,12 @@
 {
   "uuid": "opsdeck@nasif-naseef.github.io",
   "name": "OpsDeck",
-  "description": "Monitor your system, ports and SSH sessions from the GNOME panel. Manage Docker, packages and clipboard history in one window.",
+  "description": "Monitor your system, logs, ports and SSH sessions from the GNOME panel. Manage Docker, packages and clipboard history in one window.",
   "shell-version": [
     "46",
     "50"
   ],
   "url": "https://github.com/konflic/opsdeck-gnome",
   "settings-schema": "org.gnome.shell.extensions.opsdeck",
-  "version-name": "1.6.1"
+  "version-name": "1.8.0"
 }

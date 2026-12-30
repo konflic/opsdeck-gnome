@@ -55,6 +55,7 @@ grep -q 'SHOTS DONE' "$LOG" || { grep -E 'SHOTS|ERROR|CRITICAL|WARNING.*Gtk' "$L
 
 # Crop screenshots to the GTK window frame reported by Mutter.
 IFS=, read -r left top width height < "$SANDBOX/raw/frame" || true
+IFS=, read -r sx sy sw sh < "$SANDBOX/raw/stream-frame" || true
 IFS=, read -r px py pw ph < "$SANDBOX/raw/indicator" || true
 gjs -c "
 const {GdkPixbuf} = imports.gi;
@@ -66,8 +67,9 @@ const crop = (name, x = $left, y = $top, w = $width, h = $height) => {
     return c;
 };
 for (const tab of ['system', 'system-dark', 'ports', 'ssh', 'docker', 'clipboard', 'cpu', 'apt',
-    'flatpak', 'images', 'volumes', 'sources', 'run'])
+    'flatpak', 'images', 'volumes', 'sources', 'run', 'logs'])
     crop(tab);
+crop('stream', $sx, $sy, $sw, $sh);
 crop('panel', $px, $py, $pw, $ph);
 
 "

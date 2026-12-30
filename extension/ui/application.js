@@ -15,6 +15,7 @@ import {AptSource} from '../sources/apt.js';
 import {CpuSource} from '../sources/cpu.js';
 import {DockerSource} from '../sources/docker.js';
 import {FlatpakSource} from '../sources/flatpak.js';
+import {LogsSource} from '../sources/logs.js';
 import {PortsSource} from '../sources/ports.js';
 import {SshSource} from '../sources/ssh.js';
 import {Deck} from './deck.js';
@@ -28,11 +29,11 @@ function model(settings, scope, send) {
     const clipboard = Object.fromEntries(['copy', 'remove', 'clear', 'togglePin', 'toggleHidden'].map(action =>
         [action, id => send({type: 'clipboard', action, id})]));
     return {
-        state: Object.fromEntries(SOURCE_IDS.map(id => [id, {enabled: settings.get_boolean(`enable-${id}`) && !missingTool(id),
+        state: Object.fromEntries([...SOURCE_IDS, 'logs'].map(id => [id, {enabled: settings.get_boolean(`enable-${id}`) && !missingTool(id),
             data: null, details: null, detailKind: null}])),
-        sources: {clipboard, apt: new AptSource(scope, settings), cpu: new CpuSource(scope), ports: new PortsSource(scope),
+        sources: {clipboard, logs: new LogsSource(), apt: new AptSource(scope, settings), cpu: new CpuSource(scope), ports: new PortsSource(scope),
             docker: new DockerSource(scope), ssh: new SshSource(scope), flatpak: new FlatpakSource(scope)},
-        setVisible: id => send({type: 'select', id}),
+        setVisible: id => send({type: 'select', id: id === 'logs' ? null : id}),
         refresh: id => send({type: 'refresh', id}),
         selectDetails: (_id, kind) => send({type: 'docker', kind}),
     };
@@ -64,14 +65,32 @@ export function runWindow(onReady = null) {
             window.maximize();
         const scope = new Scope();
         const pipe = new Channel(new GioUnix.InputStream({fd: 0, close_fd: false}),
-            new GioUnix.OutputStream({fd: 1, close_fd: false}), receive, () => window.close());
+            new GioUnix.OutputStream({fd: 1, close_fd: false}), receive, shutdown);
         const send = msg => pipe.send(msg);
         const hub = model(settings, scope, send);
-        window.connect('notify::is-active', () => {
-            if (window.is_active)
-                send({type: 'availability'});
-        });
         const deck = new Deck({window, hub, settings, scope, send});
+        const find = new Gio.SimpleAction({name: 'find'});
+        find.connect('activate', () => deck.focusSearch());
+        window.add_action(find);
+        app.set_accels_for_action('win.find', ['<Primary>f']);
+        // Logs are window-only. No journal content travels through the Shell pipe.
+        const syncLogs = () => {
+            hub.state.logs.enabled = settings.get_boolean('enable-logs') && !missingTool('logs');
+            if (!hub.state.logs.enabled)
+                deck._views.logs.closeAll();
+            deck.update('logs');
+        };
+        settings.connect('changed::enable-logs', syncLogs);
+        window.connect('notify::is-active', () => {
+            if (window.is_active) {
+                syncLogs();
+                send({type: 'availability'});
+            }
+        });
+        function shutdown() {
+            deck._views.logs.closeAll();
+            window.close();
+        }
         function receive(msg) {
             if (msg.type === 'state') {
                 const {id, enabled, badge, state} = msg;
@@ -82,6 +101,7 @@ export function runWindow(onReady = null) {
                     hub.state[id].data = hub.state[id].details = null;
                 deck.update(id);
             } else if (msg.type === 'present') {
+                deck.resume();
                 window.present();
                 if (msg.tab === 'clipboard')
                     deck.openClipboard();
@@ -90,6 +110,13 @@ export function runWindow(onReady = null) {
         window.connect('close-request', () => {
             settings.set_value('popup-size', new GLib.Variant('(ii)', window.get_default_size()));
             settings.set_boolean('window-maximized', window.maximized);
+            deck.suspend();
+            // The dashboard can be reopened from the panel without interrupting
+            // independent journal windows. Release it when the last window exits.
+            if (deck._views.logs.windows.size) {
+                window.hide();
+                return true;
+            }
             scope.dispose();
             return false;
         });

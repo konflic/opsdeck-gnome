@@ -216,7 +216,7 @@ export default class SmokeDriver extends Extension {
             throw new Error(`Reopen failed ${reopened?.width}x${reopened?.height} ${hub._visible}`);
         console.log('SMOKE restored saved size and clipboard shortcut');
         const complete = GLib.build_filenamev([GLib.get_home_dir(), 'gtk-passed']);
-        for (let i = 0; i < 160 && !GLib.file_test(complete, GLib.FileTest.EXISTS); i++)
+        for (let i = 0; i < 220 && !GLib.file_test(complete, GLib.FileTest.EXISTS); i++)
             await sleep(250);
         if (!GLib.file_test(complete, GLib.FileTest.EXISTS))
             throw new Error('GTK controls failed or timed out');

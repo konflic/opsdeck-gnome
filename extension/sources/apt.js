@@ -57,6 +57,7 @@ async function query(args, cancellable) {
 
 export class AptSource {
     visibleOnly = true;
+    autoRefreshKey = 'apt-auto-refresh';
 
     constructor(scope, settings) {
         this._scope = scope;

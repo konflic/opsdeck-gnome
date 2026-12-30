@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>External drive</title>
+  <defs>
+    <linearGradient id="shell" x2="0.8" y2="1">
+      <stop stop-color="#56cfff"/>
+      <stop offset="1" stop-color="#2965df"/>
+    </linearGradient>
+  </defs>
+  <rect x="15" y="5" width="34" height="54" rx="9" fill="#2045a8"/>
+  <rect x="15" y="3" width="34" height="53" rx="9" fill="url(#shell)"/>
+  <path d="M32 37V16m0 16-8-7v-4m8 7 8-7v-3" stroke="white" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+  <path d="m27 17 5-8 5 8ZM37 15h6v6h-6Z" fill="white"/>
+  <circle cx="24" cy="21" r="3" fill="white"/>
+  <circle cx="32" cy="38" r="4" fill="white"/>
+  <rect x="26" y="48" width="12" height="3" rx="1.5" fill="#73ffcb"/>
+</svg>

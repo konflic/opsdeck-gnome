@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: MIT
 
+import Gio from 'gi://Gio';
+import Gtk from 'gi://Gtk?version=4.0';
+
 import {matchesQuery} from '../../lib/format.js';
 import {formatBytes} from '../../lib/procfs.js';
 import {treeRows} from '../../lib/tree.js';
-import {button, chip, clear, copyButton, hbox, label, vbox} from '../widgets.js';
+import {button, chip, copyButton, hbox, label, vbox} from '../widgets.js';
 import {TreeView} from './tree.js';
+
+const SOURCES = Symbol('sources');
 
 export class AptView extends TreeView {
     constructor(ctx) {
@@ -19,7 +24,30 @@ export class AptView extends TreeView {
             this._sections.append(tab);
             return tab;
         });
+        this._autoRefresh = new Gtk.Switch({valign: Gtk.Align.CENTER,
+            tooltip_text: 'Reload local APT data periodically while this view is open'});
+        ctx.settings.bind('apt-auto-refresh', this._autoRefresh, 'active', Gio.SettingsBindFlags.DEFAULT);
+        this._sections.append(label('Auto-refresh', 'opsdeck-meta', {mnemonic_widget: this._autoRefresh}));
+        this._sections.append(this._autoRefresh);
+        this._refresh = button({iconName: 'opsdeck-refresh', accessibleName: 'Refresh local APT data',
+            onClick: () => {
+                ctx.hub.state.apt.loading = true;
+                this._syncRefresh();
+                ctx.hub.refresh('apt');
+            }});
+        this._sections.append(this._refresh);
         this._sources = false;
+    }
+
+    _syncRefresh() {
+        const busy = Boolean(this.ctx.hub.state.apt.loading);
+        if (this._refresh.sensitive === !busy)
+            return;
+        this._refresh.sensitive = !busy;
+        if (busy)
+            this._refresh.child = new Gtk.Spinner({spinning: true});
+        else
+            this._refresh.icon_name = 'opsdeck-refresh';
     }
 
     _select(sources, filter = null) {
@@ -30,6 +58,7 @@ export class AptView extends TreeView {
     }
 
     render() {
+        this._syncRefresh();
         this._sections.visible = this.ctx.hub.state.apt.enabled;
         this._tabs.forEach((tab, i) => tab[this._sources === Boolean(i) ? 'add_css_class' : 'remove_css_class']('checked'));
         this._mode.visible = !this._sources;
@@ -44,14 +73,15 @@ export class AptView extends TreeView {
             this._range.label = '';
             list.append(label('Reading local APT sources…', 'opsdeck-meta'));
             const revision = this.ctx.hub.state.apt.updatedAt;
-            this._details.request(`sources:${revision}`, revision,
-                cancel => this.ctx.hub.sources.apt.fetchSources(cancel), ({value, error}) => {
-                    clear(list);
+            // Keep the last result visible until the next one arrives. A
+            // single loading label would shrink the scroll range to zero.
+            this._details.request(SOURCES, revision,
+                cancel => this.ctx.hub.sources.apt.fetchSources(cancel), ({value, error}) => this.replaceList(() => {
                     if (error)
                         list.append(label(error.message, 'error'));
                     else
                         this._showSources(list, data, value);
-                });
+                }));
             return;
         }
         if (this._tree && data.length && !('parent' in data[0])) {

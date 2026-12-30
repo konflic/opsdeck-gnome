@@ -65,6 +65,24 @@ async function exercise({window, deck, hub, settings}) {
         view.render();
         check(rows(view)[0].has_css_class('checked'), `Lost expanded ${view.id} row`);
     };
+    const requests = [];
+    let summaries = 0;
+    hub.sources.logs.summary = async () => {
+        summaries++;
+        return {count: 50, last: '2026-04-23 09:00:00', errors: 2, warnings: 7};
+    };
+    const streams = [];
+    hub.sources.logs.follow = (opts, head, cancel, receive) => streams.push({opts, head, cancel, receive});
+    hub.sources.logs.fetch = async (options, cursor, cancel) => {
+        requests.push({options, cursor, cancel});
+        if (options.query === 'slow')
+            await sleep(900);
+        return {head: 'newest', cursor: cursor || options.query ? null : 'next', entries: Array.from(
+            {length: options.query ? 1 : 50}, (_, i) => ({
+                key: String((cursor ? 50 : 0) + i), timestamp: '2026-04-23 09:00:00', level: 'Warning', priority: 4,
+                program: 'demo', pid: '123', unit: 'demo.service', message: options.query || 'Example <demo> & text',
+            }))};
+    };
     const nav = Object.values(deck._navButtons).map(({actor}) => actor.child);
     for (const col of [0, 1]) {
         const xs = nav.map(line => children(line)[col].compute_bounds(window)[1].get_x());
@@ -120,10 +138,30 @@ async function exercise({window, deck, hub, settings}) {
         await sleep(350);
         check(rows(view).length === Math.min(total, 100), `Wrong second batch for ${view.id}`);
         check(adj.value >= bottom - 1, `Lost scroll position in ${view.id}`);
-        view.render();
-        await sleep(250);
-        check(rows(view).length === Math.min(total, 100) && adj.value >= bottom - 1,
-            `Lost loaded rows or position after refresh in ${view.id}`);
+        // A real click focuses the row. Emitting clicked alone cannot
+        // reproduce GTK scrolling back to the first button on removal.
+        const index = rows(view).findIndex(row => row.compute_bounds(deck._scroll)[1].get_y() >= 0);
+        const key = view._rows[index].key;
+        const toggle = rows(view)[index].get_first_child();
+        toggle.grab_focus();
+        toggle.emit('clicked');
+        await sleep(300);
+        const checkRefresh = async () => {
+            const offset = adj.value;
+            deck.update(view.id);
+            await sleep(350);
+            const current = rows(view)[view._positions.get(key)];
+            check(current?.has_css_class('checked') && window.get_focus() === current.get_first_child(),
+                `Lost expanded row or keyboard focus in ${view.id}`);
+            check(rows(view).length === Math.min(total, 100) && Math.abs(adj.value - offset) < 1,
+                `Lost loaded rows or scroll offset in ${view.id}: ${offset} to ${adj.value}`);
+        };
+        await checkRefresh();
+        adj.value = bottom / 2;
+        await sleep(100);
+        await checkRefresh();
+        check(deck._scroll.child.scroll_to_focus, 'Keyboard scrolling stayed disabled');
+        console.log(`SMOKE ${view.id} kept scroll position and expanded row across focused refreshes`);
     };
     const calls = {};
     hub.sources.ssh.fetchRow = async () => true;
@@ -253,9 +291,25 @@ async function exercise({window, deck, hub, settings}) {
     for (let i = 0; i < 80 && !hub.state.apt.data; i++)
         await sleep(200);
     check(hub.state.apt.data?.length && apt._tree, 'APT inventory failed');
+    check(!deck._heading.subtitle && !deck._refresh.visible, 'APT title or duplicate refresh button');
+    check(!apt._autoRefresh.active && apt._refresh.visible, 'APT should start in manual mode');
+    apt._autoRefresh.active = true;
+    check(settings.get_boolean('apt-auto-refresh'), 'APT switch did not persist');
+    settings.set_boolean('apt-auto-refresh', false);
+    check(!apt._autoRefresh.active, 'APT switch did not follow preferences');
+    const reloadApt = async () => {
+        const before = hub.state.apt.updatedAt;
+        click(apt.actor, 'Refresh local APT data');
+        check(!apt._refresh.sensitive, 'Manual refresh did not show progress');
+        for (let i = 0; i < 100 && hub.state.apt.updatedAt === before; i++)
+            await sleep(100);
+        check(hub.state.apt.updatedAt > before && apt._refresh.sensitive &&
+            apt._refresh.icon_name === 'opsdeck-refresh', 'Manual APT reload failed');
+    };
+    await reloadApt();
     exerciseFolds(apt);
-    await scrollBatch(apt);
     check(!calls.apt.length && hub.state.apt.data.every(p => !('dependencies' in p)), 'APT links loaded early');
+    await scrollBatch(apt);
     apt._entry.set_text('apt');
     check(rows(apt).length <= 50 && deck._scroll.vadjustment.value === 0, 'Filter did not reset scrolling');
     expand(apt);
@@ -269,12 +323,34 @@ async function exercise({window, deck, hub, settings}) {
         await sleep(100);
     check(rows(apt).length && !apt._foldAll.visible && !apt._mode.visible, 'APT source list failed');
     apt._entry.set_text('apt');
+    await reloadApt();
+    for (let i = 0; i < 80 && (!rows(apt).length || apt._details._running); i++)
+        await sleep(100);
+    check(apt._sources && apt.query === 'apt' && rows(apt).length, 'Refresh lost APT sources or search');
+    console.log('SMOKE APT manual refresh in both views and auto-refresh switch passed');
     const sourceRow = rows(apt).find(row => {
         row.get_first_child().emit('clicked');
         return find(row, w => w.label === 'Show packages' && w.sensitive);
     });
     click(sourceRow, 'Show packages');
     check(apt._rows.length && rows(apt).every(row => !row.margin_start), 'Source packages missing');
+    // A cached source list must not collapse to a loading label or drop
+    // previously loaded batches while the next source lookup is pending.
+    if (apt._rows.length > 50) {
+        apt.loadMore();
+        await sleep(180);
+        const adj = deck._scroll.vadjustment;
+        adj.value = 1200;
+        const count = rows(apt).length;
+        await reloadApt();
+        check(adj.value === 1200 && rows(apt).length === count, 'APT jumped during source lookup');
+        for (let i = 0; i < 80 && apt._details._running; i++)
+            await sleep(100);
+        await sleep(300);
+        check(!apt._details._running && adj.value === 1200 && rows(apt).length === count,
+            'APT lost rows after source lookup');
+        console.log('SMOKE APT source packages retained scroll position and loaded batches');
+    }
     click(apt.actor, 'All sources');
     click(apt.actor, 'Packages');
     console.log('SMOKE APT sources and matching packages passed');
@@ -313,6 +389,76 @@ async function exercise({window, deck, hub, settings}) {
         'Purge arguments incorrect');
     check(!rows(flatpak).length, 'Flatpak list not refreshed');
     console.log('SMOKE GTK Flatpak cancel, exact mock purge and refresh passed');
+    check(!summaries && !requests.length, 'Logs loaded in the background');
+    const logs = await select('logs');
+    check(!requests.length && !rows(logs).length && summaries === logs._rows.size &&
+        logs._rows.get('Kernel').errors.label === '2 errors', 'Expected only source summaries');
+    click(logs._list, 'Open Kernel in a separate window');
+    await sleep(200);
+    const viewer = logs.windows.get('Kernel');
+    check(viewer._text instanceof Gtk.TextView && !viewer._text.editable && viewer._lines.length === 50 &&
+        viewer._buffer.text.includes('Example <demo> & text'), 'Text viewer did not load');
+    const position = viewer._scroll.vadjustment;
+    const atBottom = () => position.upper - position.value - position.page_size < 2;
+    check(atBottom(), 'Did not scroll to the latest journal text');
+    viewer._older.emit('clicked');
+    await sleep(350);
+    check(!atBottom(), 'Older logs snapped to the bottom');
+    check(viewer._lines.length === 100 && requests.at(-1).cursor === 'next', 'Older journal text missing');
+    const firstReader = streams.at(-1);
+    check(firstReader.head === 'newest', 'Incorrect stream start');
+    const push = i => firstReader.receive(String(i), {level: 'Info', message: `stream ${i}\ncontinued`, program: 'demo'});
+    const anchor = position.value;
+    push(-1);
+    await sleep(200);
+    check(Math.abs(position.value - anchor) < 2, 'Live text interrupted history reading');
+    viewer._bottom();
+    await sleep(100);
+    for (let i = 0; i < 2050; i++)
+        push(i);
+    await sleep(250);
+    check(viewer._lines.length === 2000 && !viewer._buffer.text.includes('stream 49\n') &&
+        viewer._buffer.text.includes('stream 2049\n'), 'Stream did not trim complete entries');
+    check(atBottom(), 'Lost the latest entry while trimming');
+    viewer._live.active = false;
+    check(firstReader.cancel.is_cancelled(), 'Pause did not cancel journalctl');
+    viewer._live.active = true;
+    check(streams.at(-1).head === '2049', 'Resume lost stream position');
+    logs.open('Kernel');
+    logs.open('Network');
+    await sleep(150);
+    check(logs.windows.size === 2 && logs.windows.get('Kernel') === viewer, 'Duplicate or missing log windows');
+    viewer._time.selected = 1;
+    viewer._level.selected = 1;
+    viewer.window.present();
+    await sleep(150);
+    window.get_clipboard().set('demo search');
+    viewer.window.lookup_action('find').activate(null);
+    const input = viewer._entry.get_delegate();
+    check(viewer.window.get_focus() === input, 'Find did not focus journal search');
+    input.emit('paste-clipboard');
+    await sleep(550);
+    const opts = requests.at(-1).options;
+    check(opts.source === 'Kernel' && opts.time === 'Previous boot' && opts.level === 'Errors+' &&
+        opts.query === 'demo search' && !viewer._live.sensitive && !viewer._stream, 'Logs filters failed');
+    viewer._copy.emit('clicked');
+    const copied = await new Promise(resolve => {
+        window.get_clipboard().read_text_async(null, (cb, result) => resolve(cb.read_text_finish(result)));
+    });
+    check(copied.includes('demo search') && copied.includes('demo[123]'), 'Incorrect copied text');
+    window.close();
+    await sleep(150);
+    check(!window.visible && logs.windows.size === 2 && viewer.window.visible, 'Closing dashboard interrupted streams');
+    deck.resume();
+    window.present();
+    await sleep(150);
+    viewer._entry.set_text('slow');
+    await sleep(450);
+    settings.set_boolean('enable-logs', false);
+    await sleep(150);
+    check(requests.at(-1).options.query === 'slow' && requests.at(-1).cancel.is_cancelled() &&
+        !logs.windows.size && !deck._navButtons.logs.actor.visible, 'Log windows retained when disabled');
+    console.log('SMOKE GTK log summaries, text streaming, trim, pause, independent windows, filters and copy passed');
     GLib.file_set_contents(GLib.build_filenamev([GLib.get_home_dir(), 'gtk-passed']), 'ok');
 }
 

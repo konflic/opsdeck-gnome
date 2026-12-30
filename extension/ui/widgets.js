@@ -15,6 +15,11 @@ export function hbox(props = {}) {
 }
 
 export function clear(box) {
+    // Removing a focused child makes GTK focus a sibling and animate the
+    // viewport back to it. Release only focus inside the part being replaced.
+    const root = box.get_root();
+    if (root?.get_focus()?.is_ancestor(box))
+        root.set_focus(null);
     while (box.get_first_child())
         box.remove(box.get_first_child());
 }

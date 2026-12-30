@@ -59,6 +59,13 @@ export class SourceView {
         this.actor.append(this._list);
     }
 
+    focusSearch() {
+        if (this._entry?.get_mapped()) {
+            this._entry.grab_focus();
+            this._entry.select_region(0, -1);
+        }
+    }
+
     get query() {
         return this._entry?.get_text() ?? '';
     }
@@ -71,7 +78,7 @@ export class SourceView {
     render() {
         this._details.beginRender();
         try {
-            this._renderList();
+            this.replaceList(() => this._renderList());
         } finally {
             this._details.endRender();
         }
@@ -81,9 +88,38 @@ export class SourceView {
         this._details.clear();
     }
 
+    replaceList(build) {
+        const root = this._list.get_root();
+        const focus = root?.get_focus();
+        const key = focus?.is_ancestor(this._list) ? focus._opsdeckRowKey : undefined;
+        clear(this._list);
+        build();
+
+        // Restore the same summary, never an action or a different row at
+        // its old index. The new widgets have no positions until GTK lays
+        // them out, so keep the viewport still during this focus transfer.
+        if (key === undefined || root.get_focus())
+            return;
+        for (const row of this._list) {
+            const toggle = row.get_first_child();
+            if (toggle?._opsdeckRowKey !== key)
+                continue;
+            const viewport = this._list.get_ancestor(Gtk.Viewport);
+            const follow = viewport?.scroll_to_focus;
+            if (follow)
+                viewport.scroll_to_focus = false;
+            try {
+                toggle.grab_focus();
+            } finally {
+                if (follow)
+                    viewport.scroll_to_focus = true;
+            }
+            break;
+        }
+    }
+
     _renderList() {
         const s = this.ctx.hub.state[this.id];
-        clear(this._list);
 
         if (!s.enabled) {
             this._toolbar.visible = false;
@@ -133,6 +169,7 @@ export class SourceView {
         const row = vbox({css_classes: ['opsdeck-row', 'opsdeck-expandable'], hexpand: true});
         summary.add_css_class('opsdeck-summary-line');
         const toggle = new Gtk.Button({child: summary, css_classes: ['flat', 'opsdeck-summary'], hexpand: true});
+        toggle._opsdeckRowKey = key;
         row.append(toggle);
         let details;
         const sync = () => {

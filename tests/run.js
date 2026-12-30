@@ -18,11 +18,11 @@ import {Scope} from '../extension/lib/scope.js';
 import {updateDue} from '../extension/lib/updates.js';
 import {missingTool} from '../extension/lib/availability.js';
 import {Hub, SOURCE_IDS} from '../extension/lib/hub.js';
-import {cpuPercent, describeCmdline, formatBytes, formatRate, netRates, parseLoadavg, parseMeminfo, parseMounts, parseNetDev,
+import {cpuPercent, describeCmdline, diskInventory, formatBytes, formatRate, netRates, parseLoadavg, parseMeminfo, parseMounts, parseNetDev,
     parseNvidiaSmi, parseProcStat, parseTop, parseTopMem, parseUptime, pickCpuTemp} from '../extension/lib/procfs.js';
 import {RowDetails} from '../extension/lib/rowDetails.js';
 import {BranchFolds, treeRows} from '../extension/lib/tree.js';
-import {packageForest} from '../extension/sources/apt.js';
+import {AptSource, packageForest} from '../extension/sources/apt.js';
 import {processDetail, processRows, processTree, sortedProcesses} from '../extension/sources/cpu.js';
 import {parseFlatpaks, purgeArgs} from '../extension/sources/flatpak.js';
 import {describePort, matchesPort, parseListening, visiblePorts} from '../extension/sources/ports.js';
@@ -55,7 +55,7 @@ function eq(actual, expected, what = '') {
 }
 
 // ── lib ───────────────────────────────────────────────────────────────────
-test('the deck provides the eight local modules', () => {
+test('Shell manages eight shared sources separately from the window journal', () => {
     eq(SOURCE_IDS, ['system', 'cpu', 'ports', 'ssh', 'docker', 'apt', 'flatpak', 'clipboard']);
 });
 
@@ -83,6 +83,8 @@ test('module discovery checks only its required tools and accepts partial SSH su
     const find = name => installed.has(name);
     eq(SOURCE_IDS.filter(id => !missingTool(id, find, () => false)), ['system', 'cpu', 'ssh', 'clipboard']);
     eq(missingTool('apt', find, () => true), null);
+    eq(missingTool('logs', () => false), 'systemd (journalctl)');
+    eq(missingTool('logs', name => name === 'journalctl'), null);
     installed.add('ss').add('docker').add('flatpak');
     installed.delete('who');
     eq(SOURCE_IDS.filter(id => missingTool(id, find, () => true)), []);
@@ -540,6 +542,34 @@ test('parseMounts keeps real filesystems once each', () => {
     eq(m.map(x => x.mount), ['/', '/boot/efi', '/media/me/My Disk', '/data']);
 });
 
+test('live USB shows the read-only image, physical size and no duplicate boot partition', () => {
+    const mounts = parseMounts('/dev/nvme0n1p1 / ext4 rw 0 0\n/dev/sda1 /media/me/Live iso9660 ro,nosuid 0 0');
+    const drive = {type: 'disk', path: '/dev/sda', tran: 'usb', size: 8009023488,
+        children: [{path: '/dev/sda1', label: 'Live', fstype: 'iso9660', mountpoint: '/media/me/Live'},
+            {path: '/dev/sda2', label: 'EFI', fstype: 'vfat'}]};
+    const disks = diskInventory(mounts, [drive]);
+    eq(disks.map(d => d.device), ['/dev/sda1', '/dev/nvme0n1p1']);
+    eq([disks[0].kind, disks[0].name, disks[0].readOnly, disks[0].capacity], ['USB', 'Live', true, drive.size]);
+    eq(diskInventory(mounts, []), mounts);
+});
+
+test('unmounted media is visible without inventing usage or listing empty readers and internal disks', () => {
+    const drive = {type: 'disk', path: '/dev/sdb', tran: 'usb', size: 4096, model: 'Backup'};
+    const disks = diskInventory([], [drive, {...drive, path: '/dev/sdc', size: 0},
+        {...drive, tran: 'nvme'}, {...drive, type: 'loop', rm: true}]);
+    eq(disks.length, 1);
+    eq([disks[0].name, disks[0].mount, disks[0].capacity, 'pct' in disks[0]], ['Backup', null, 4096, false]);
+    eq(diskInventory([], []), []);
+});
+
+test('media mount paths support other block filesystems and device aliases', () => {
+    const mounts = parseMounts('/dev/mapper/key /run/media/me/data bcachefs rw 0 0\n/dev/sdc /media/me/Disc udf ro 0 0');
+    const devices = diskInventory(mounts, [{path: '/dev/sdb', type: 'disk', rm: true, size: 2048,
+        children: [{path: '/dev/dm-3', mountpoint: '/run/media/me/data', label: 'Unlocked'}]}]);
+    eq(devices.map(d => [d.mount, d.readOnly]), [['/run/media/me/data', false], ['/media/me/Disc', true]]);
+    eq(devices[0].name, 'Unlocked');
+});
+
 test('parseTop reads the second iteration', () => {
     const block = (cpu1, cpu2) => `top - 15:00:00 up 2 days\nTasks: 3 total\n\n` +
         `    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND\n` +
@@ -733,6 +763,9 @@ async function asyncTests() {
         });
         test('Hub runs the queued forced refresh once after the first finishes', () => eq(calls.fetch, 2));
         test('Hub does not fetch details for a source that is not visible', () => eq(calls.details, 0));
+        hub.refreshVisibleDetails('ports');
+        await tick();
+        test('storage events skip hidden views', () => eq(calls.details, 0));
         hub.setVisible('ports');
         await tick();
         test('Hub fetches details as soon as a source becomes visible', () => {
@@ -783,6 +816,42 @@ async function asyncTests() {
             eq(hub.state.docker.details, ['volumes']);
             eq(hub.display('docker').value, 0);
         });
+        hub.destroy();
+        sc.dispose();
+    }
+
+    {
+        const sc = new Scope();
+        const settings = fakeSettings({'enable-apt': true, 'enable-ports': false, 'apt-auto-refresh': false});
+        const sources = makeSources({fetch: async () => []});
+        let fetches = 0;
+        sources.apt = new AptSource(sc, settings);
+        sources.apt.fetch = async () => [++fetches];
+        const hub = new Hub(settings, sc, sources);
+        hub.start();
+        test('manual APT starts without a timer or background query', () => eq([sc._sources.size, fetches], [0, 0]));
+        hub.setVisible('apt');
+        await tick();
+        hub.setVisible(null);
+        hub.setVisible('apt');
+        await tick();
+        test('manual APT reuses the loaded package list', () => eq(fetches, 1));
+        await hub.refresh('apt', {force: true});
+        test('manual refresh reloads packages with polling off', () => eq(hub.state.apt.data, [2]));
+        settings.set('apt-auto-refresh', true);
+        settings.fire('changed::apt-auto-refresh');
+        settings.fire('changed::refresh-interval-apt');
+        test('enabling or rescheduling APT uses exactly one timer', () => eq(sc._sources.size, 1));
+        hub.setVisible(null);
+        await hub.refresh('apt');
+        test('hidden APT skips polling', () => eq(fetches, 2));
+        hub.setVisible('apt');
+        await tick();
+        settings.set('apt-auto-refresh', false);
+        settings.fire('changed::apt-auto-refresh');
+        settings.fire('changed::refresh-interval-apt');
+        test('turning APT polling off clears its timer and keeps data', () =>
+            eq([sc._sources.size, hub.state.apt.data], [0, [3]]));
         hub.destroy();
         sc.dispose();
     }

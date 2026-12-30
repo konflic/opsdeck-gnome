@@ -102,19 +102,20 @@ export function netRates(prev, cur, seconds) {
 }
 
 const DISK_FS = new Set(['ext2', 'ext3', 'ext4', 'btrfs', 'xfs', 'f2fs', 'zfs', 'vfat', 'exfat',
-    'ntfs', 'ntfs3', 'fuseblk', 'bcachefs', 'reiserfs', 'jfs']);
+    'iso9660', 'udf', 'hfsplus', 'ntfs', 'ntfs3', 'fuseblk', 'bcachefs', 'reiserfs', 'jfs']);
 
 /**
  * /proc/mounts → real, user-visible filesystems, one per block device.
  *
- * @returns {{device: string, mount: string, fstype: string}[]}
+ * @returns {{device: string, mount: string, fstype: string, readOnly: boolean}[]}
  */
 export function parseMounts(text) {
     const out = [];
     const seen = new Set();
     for (const line of text.split('\n')) {
-        const [device, rawMount, fstype] = line.split(' ');
-        if (!device || !DISK_FS.has(fstype))
+        const [device, rawMount, fstype, options] = line.split(' ');
+        if (!device || (!DISK_FS.has(fstype) &&
+            !(device.startsWith('/dev/') && /^\/(run\/)?media\//.test(rawMount))))
             continue;
         // /proc/mounts escapes spaces and friends as octal.
         const mount = rawMount.replace(/\\([0-7]{3})/g, (_, o) => String.fromCharCode(parseInt(o, 8)));
@@ -124,9 +125,45 @@ export function parseMounts(text) {
         if (seen.has(device))
             continue;
         seen.add(device);
-        out.push({device, mount, fstype});
+        out.push({device, mount, fstype, readOnly: options?.split(',').includes('ro') ?? false});
     }
     return out;
+}
+
+// Combine the mounted filesystems with lsblk's drive tree. A live USB may
+// contain a small boot partition alongside its mounted, read-only image.
+// Show one tile per mounted volume, or one for the entire unmounted drive.
+export function diskInventory(mounts, drives) {
+    const byDevice = new Map(mounts.map(m => [m.device, {...m}]));
+    const external = [];
+    function volumes(node) {
+        return [node, ...(node.children ?? []).flatMap(volumes)];
+    }
+    for (const drive of drives) {
+        if (!['disk', 'rom'].includes(drive.type) || !(drive.size > 0) ||
+            !(drive.tran === 'usb' || drive.rm || drive.tran === 'mmc' || drive.type === 'rom'))
+            continue;
+        const media = {kind: drive.tran === 'usb' ? 'USB' : drive.type === 'rom' ? 'Disc' : 'Removable',
+            capacity: drive.size, model: drive.model?.trim()};
+        const nodes = volumes(drive);
+        let mounted = false;
+        for (const node of nodes) {
+            const alias = node.mountpoint && mounts.find(m => m.mount === node.mountpoint);
+            const mount = byDevice.get(node.path) ?? byDevice.get(alias?.device);
+            if (!mount)
+                continue;
+            mounted = true;
+            Object.assign(mount, media, {name: node.label || drive.label || mount.mount.split('/').pop()});
+        }
+        if (!mounted && !nodes.some(n => n.mountpoint)) {
+            const volume = nodes.find(n => n.fstype);
+            external.push({...media, device: drive.path, mount: null, fstype: volume?.fstype,
+                name: volume?.label || media.model || drive.path});
+        }
+    }
+    // Keep newly attached media in the first row even on multi-disk hosts.
+    const mounted = [...byDevice.values()];
+    return [...mounted.filter(m => m.kind), ...external, ...mounted.filter(m => !m.kind)];
 }
 
 /** "754844" (KiB), "1.8g", "11.2g", "512m" → bytes. top's RES column. */

@@ -5,6 +5,7 @@
 //
 // Source contract (duck-typed):
 //   fetch({force, visible}) → data            list or panel summary
+//   autoRefreshKey          optional boolean setting gating periodic and repeat loads
 //   refreshOnOpen           refresh the summary when its tab becomes visible
 //   detailsRequireSelection skip tab-level detail fetches until a subview is selected
 //   count(data, settings)   → number          one of these two, for the top bar:
@@ -71,6 +72,9 @@ export class Hub extends Emitter {
             ...(sources[sourceId].watch ? [] : [
                 settings.connect(`changed::refresh-interval-${sourceId}`, () => this._schedule(sourceId)),
             ]),
+            ...(sources[sourceId].autoRefreshKey ? [
+                settings.connect(`changed::${sources[sourceId].autoRefreshKey}`, () => this._schedule(sourceId)),
+            ] : []),
             ...(sources[sourceId].displayKeys ?? []).map(key =>
                 settings.connect(`changed::${key}`, () => this.emit('changed', sourceId))),
         ]);
@@ -112,10 +116,17 @@ export class Hub extends Emitter {
         if (this._visible === sourceId)
             return;
         this._visible = sourceId;
-        if (sourceId && (this.sources[sourceId].visibleOnly || this.sources[sourceId].refreshOnOpen))
-            this.refresh(sourceId, {force: true});
-        else if (sourceId)
-            this._refreshDetails(sourceId);
+        if (!sourceId)
+            return;
+        const source = this.sources[sourceId];
+        if (source.visibleOnly || source.refreshOnOpen) {
+            // In manual mode, load once and reuse the snapshot across tab changes.
+            const auto = this._autoRefresh(sourceId);
+            if (auto || this.state[sourceId].data === null)
+                this.refresh(sourceId, {force: auto});
+        } else {
+            this._refreshDetails(sourceId, sourceId === 'system');
+        }
     }
 
     refreshAll({force = false} = {}) {
@@ -158,7 +169,7 @@ export class Hub extends Emitter {
                 this._inflight[sourceId] = false;
                 sourceState.loading = false;
                 if (this._visible === sourceId && sourceState.data !== null)
-                    this._refreshDetails(sourceId, force && sourceState.detailKind !== null);
+                    this._refreshDetails(sourceId, force);
                 if (this._again[sourceId]) {
                     this._again[sourceId] = false;
                     this.refresh(sourceId, {force: true});
@@ -185,6 +196,11 @@ export class Hub extends Emitter {
         this.emit('changed', sourceId);
         if (this._visible === sourceId)
             this._refreshDetails(sourceId);
+    }
+
+    refreshVisibleDetails(sourceId) {
+        if (sourceId === this._visible)
+            this._refreshDetails(sourceId, true);
     }
 
     async _refreshDetails(sourceId, force = false) {
@@ -251,9 +267,14 @@ export class Hub extends Emitter {
         this.emit('changed', sourceId);
     }
 
+    _autoRefresh(sourceId) {
+        const key = this.sources[sourceId].autoRefreshKey;
+        return !key || this._settings.get_boolean(key);
+    }
+
     _schedule(sourceId) {
         this._timers[sourceId] = this._scope.clear(this._timers[sourceId]);
-        if (!this.state[sourceId].enabled)
+        if (!this.state[sourceId].enabled || !this._autoRefresh(sourceId))
             return;
         const seconds = this._settings.get_int(`refresh-interval-${sourceId}`);
         this._timers[sourceId] = this._scope.interval(seconds, () => this.refresh(sourceId));

@@ -40,9 +40,15 @@ export class TreeView extends SourceView {
         return this.query.trim() ? this._searchFolds : this._collapsed;
     }
 
-    render() {
+    replaceList(build) {
+        // Cached and fresh results can arrive in separate passes. Each
+        // replacement starts at row zero but keeps the user's batch limit.
         this._rows = [];
         this._loaded = 0;
+        super.replaceList(build);
+    }
+
+    render() {
         super.render();
         this._foldAll.visible = this._tree && this._rows.some(p => p.childCount);
         this._hasOpenBranch = this._rows.some(p => p.childCount && !p.folded);

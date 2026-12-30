@@ -64,7 +64,7 @@ export class SystemView extends SourceView {
 
         this.heading(list, 'Disks');
         if (!details.disks.length) {
-            list.append(label('No mounted disks available', 'opsdeck-meta'));
+            list.append(label('No disks available', 'opsdeck-meta'));
             return;
         }
         const disks = new Gtk.FlowBox({selection_mode: Gtk.SelectionMode.NONE, homogeneous: true,
@@ -75,14 +75,27 @@ export class SystemView extends SourceView {
         list.append(disks);
     }
 
-    _diskTile({mount, device, fstype, pct: percent, used, free}) {
+    _diskTile({mount, device, fstype, pct: percent, used, free, size, kind, name, model, capacity, readOnly}) {
+        const description = [kind, model, capacity && formatBytes(capacity), device, fstype, mount].filter(Boolean);
         const tile = vbox({spacing: 4, css_classes: ['card', 'opsdeck-disk'],
-            halign: Gtk.Align.START, valign: Gtk.Align.START, tooltip_text: `${mount} · ${device} · ${fstype}`});
+            halign: Gtk.Align.START, valign: Gtk.Align.START, tooltip_text: description.join(' · ')});
         const head = hbox();
-        head.append(label(mount, 'opsdeck-row-title', {hexpand: true, max_width_chars: 12}));
-        head.append(label(pct(percent), `heading opsdeck-level-${usageLevel(percent)}`));
+        head.append(label(name || mount || device, 'opsdeck-row-title', {hexpand: true, max_width_chars: 12}));
+        const usageKnown = mount && !readOnly && Number.isFinite(percent);
+        if (usageKnown)
+            head.append(label(pct(percent), `heading opsdeck-level-${usageLevel(percent)}`));
+        else if (kind)
+            head.append(label(kind, 'heading'));
         tile.append(head);
-        tile.append(label(`${device} · ${fstype}`, 'opsdeck-meta', {max_width_chars: 22}));
+        const info = [usageKnown && kind, device, fstype].filter(Boolean);
+        tile.append(label(info.join(' · '), 'opsdeck-meta', {max_width_chars: 22}));
+        if (!usageKnown) {
+            tile.append(new Gtk.Image({icon_name: 'opsdeck-drive', pixel_size: 52, vexpand: true}));
+            const status = readOnly ? `Read-only · ${formatBytes(size)}` : 'Usage unavailable';
+            tile.append(label(mount ? status : 'Not mounted', 'opsdeck-meta'));
+            tile.append(label(capacity ? `Drive · ${formatBytes(capacity)}` : 'Read-only filesystem', 'heading'));
+            return tile;
+        }
         const pie = new Gtk.DrawingArea({content_width: 82, content_height: 82, vexpand: true});
         pie.set_draw_func((_area, cr, width, height) => {
             const start = -Math.PI / 2;

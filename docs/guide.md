@@ -17,9 +17,28 @@ Checks request the public release list from GitHub. Downloads use GitHub’s rel
 
 ## System
 
-The panel can show CPU usage, memory usage or CPU temperature. The System view shows per-core activity, swap, GPU readings and network rates. Each disk tile shows a mount point, device, filesystem and the share of usable space in use. Tiles wrap as the window narrows.
+The panel can show CPU usage, memory usage or CPU temperature. The System view shows per-core activity, swap, GPU readings and network rates. Each disk tile shows a mount point, device, filesystem and the share of usable space in use. Tiles wrap as the window narrows. System detects connected USB drives and media changes without mounting anything. Read-only images show the filesystem size and physical drive capacity separately. Unmounted drives show their capacity without a usage estimate.
 
 ![System and disk tiles in dark mode](screenshots/system-dark.png)
+
+## Logs
+
+Open **Logs** for a snapshot of the current boot. Each source shows the latest activity and counts of warnings and errors among up to 50 recent records. Errors include critical and more severe messages. Sources may overlap. Use the header refresh button to update the snapshot.
+
+![Journal sources and recent activity](screenshots/logs.png)
+
+Choose **Open** to watch a source in its own resizable window. Open several sources side by side or close the dashboard while you watch them. Opening the same source again brings its window forward. Closing a stream stops its journal reader. Disabling Logs closes all streams.
+
+![Network journal streaming into a text window](screenshots/stream.png)
+
+- **This boot** and **All levels** show the latest 50 matching entries, with the newest at the bottom. Choose a time range and minimum severity in each window. **Previous boot** shows history only.
+- **Pause** stops the live reader. **Resume** continues from the last position. Scroll up to read without following new lines. Use **Latest** to return to the bottom.
+- Press **Ctrl+F**, then type or paste with **Ctrl+V**. Search matches literal text in messages, process names, systemd units and PIDs, ignoring case. Select text and press **Ctrl+C** or choose **Copy all** for the displayed text.
+- **Load older** adds up to 50 earlier matches. **Search older** continues a sparse search after scanning 2,000 records. The window holds up to 2,000 records and removes the oldest as new ones arrive. Narrow the time range or search to find older records when the buffer fills. Refresh reloads the latest matching entries.
+
+The viewer reads the local systemd journal with your current permissions. **APT services** covers scheduled service events. Package transactions recorded only in APT history files are outside this view. **Docker** covers local daemon events. Use the Docker module for a container’s output. Very long messages may be marked as omitted by `journalctl`.
+
+OpsDeck does not save log searches or stream contents to disk. Copied text can contain sensitive data and may stay in clipboard history. Pause clipboard capture before copying secrets.
 
 ## Ports and SSH
 
@@ -45,13 +64,15 @@ Expand a session to see endpoints and port forwards. Ending a tunnel closes its 
 
 ## Trees and lists
 
-CPU and APT each remember their own **Tree** or **List** mode. Click the mode button beside search to switch. Trees start folded. The icon beside the mode button unfolds or folds all branches without opening detail cards. Indentation shows nesting. **Right-click a parent** to fold or unfold its children. **Left-click** to inspect details. The details also include a button to hide or show children. Search reveals matching entries and their ancestors. Both views load 50 entries at a time as you scroll.
+CPU and APT each remember their own **Tree** or **List** mode. Click the mode button beside search to switch. Trees start folded. The icon beside the mode button unfolds or folds all branches without opening detail cards. Indentation shows nesting. **Right-click a parent** to fold or unfold its children. **Left-click** to inspect details. The details also include a button to hide or show children. Search reveals matching entries and their ancestors. Both views load 50 entries at a time as you scroll. Refreshes keep your scroll position, loaded batches, and open rows for items that still exist.
 
 ![APT packages with an expanded shared dependency](screenshots/apt.png)
 
 OpsDeck loads row details when you expand an entry. This includes process state and thread counts, port and SSH ownership checks, individual Docker resource samples, Flatpak runtimes and APT dependency lists. Closing a row, hiding it under a folded parent or switching modules cancels its pending lookup. List summaries still cover all entries so search and sort work across the full list.
 
-APT reads the local database without updating it. **Available from** shows every cached repository offering the installed version. The original download source may be different. The read-only Sources tab groups versions missing from current indexes under **No matching source**. Flat mode skips computing dependency edges. Tree mode reads the edges to determine nesting and sends only the chosen parent with each summary. Manually installed packages are roots. Each shared dependency appears under one parent at the shallowest available level. The details retain all installed links for Depends and Pre-Depends.
+APT loads the installed package list on first use and reuses it when you return. Click the refresh icon beside **Auto-refresh** to reread the local database from Packages or Sources. This does not run `apt update`. Auto-refresh is off by default. Turn it on to refresh while APT is visible, every five minutes by default. Change the interval in **Settings → Modules → APT**.
+
+**Available from** shows every cached repository offering the installed version. The original download source may be different. The read-only Sources tab groups versions missing from current indexes under **No matching source**. Flat mode skips computing dependency edges. Tree mode reads the edges to determine nesting and sends only the chosen parent with each summary. Manually installed packages are roots. Each shared dependency appears under one parent at the shallowest available level. The details retain all installed links for Depends and Pre-Depends.
 
 ![CPU process tree and sort controls](screenshots/cpu.png)
 

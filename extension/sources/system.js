@@ -11,7 +11,7 @@
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
-import {cpuPercent, netRates, parseLoadavg, parseMeminfo, parseMounts, parseNetDev, parseNvidiaSmi,
+import {cpuPercent, diskInventory, netRates, parseLoadavg, parseMeminfo, parseMounts, parseNetDev, parseNvidiaSmi,
     parseProcStat, parseUptime, pickCpuTemp} from '../lib/procfs.js';
 import {SourceError} from '../lib/source.js';
 import {readText, run, which} from '../lib/subprocess.js';
@@ -170,9 +170,28 @@ export class SystemSource {
         return {disks, gpus};
     }
 
+    async _drives() {
+        const lsblk = which('lsblk');
+        if (!lsblk)
+            return [];
+        const fields = 'PATH,TYPE,SIZE,FSTYPE,LABEL,RM,TRAN,MOUNTPOINT,MODEL';
+        const result = await run([lsblk, '--tree', '--bytes', '--json', '--exclude', '7', '--output', fields],
+            {cancellable: this._scope.cancellable, timeoutMs: 3000});
+        try {
+            return result.ok ? JSON.parse(result.stdout).blockdevices ?? [] : [];
+        } catch {
+            // Keep the mounted filesystems available during device changes.
+            return [];
+        }
+    }
+
     async _disks() {
-        const mounts = parseMounts(await readText('/proc/mounts', this._scope.cancellable) ?? '');
-        const out = await Promise.all(mounts.map(async m => {
+        const [raw, drives] = await Promise.all([
+            readText('/proc/mounts', this._scope.cancellable), this._drives()]);
+        const disks = diskInventory(parseMounts(raw ?? ''), drives);
+        const out = await Promise.all(disks.map(async m => {
+            if (!m.mount)
+                return m;
             try {
                 const info = await Gio.File.new_for_path(m.mount).query_filesystem_info_async(
                     'filesystem::size,filesystem::free,filesystem::used', GLib.PRIORITY_DEFAULT,
@@ -183,10 +202,10 @@ export class SystemSource {
                 return {...m, used, free, size: info.get_attribute_uint64('filesystem::size'),
                     pct: used + free ? (used / (used + free)) * 100 : 0};
             } catch {
-                return null;
+                return m.kind ? m : null;
             }
         }));
-        return out.filter(d => d && d.size > 0);
+        return out.filter(d => d && (d.kind || d.size > 0));
     }
 
     /* eslint-disable no-await-in-loop -- one GPU at a time: the NVIDIA power
@@ -244,5 +263,19 @@ export class SystemSource {
         return {value: pct, unit: '%', level: usageLevel(pct)};
     }
 
-    destroy() {}
+    watchDisks(refresh) {
+        this._volumes = Gio.VolumeMonitor.get();
+        let pending;
+        const changed = () => {
+            this._scope.clear(pending);
+            pending = this._scope.timeout(400, refresh);
+        };
+        this._volumeSignals = ['drive-connected', 'drive-disconnected', 'volume-added', 'volume-removed',
+            'mount-added', 'mount-removed'].map(signal => this._volumes.connect(signal, changed));
+    }
+
+    destroy() {
+        for (const id of this._volumeSignals ?? [])
+            this._volumes.disconnect(id);
+    }
 }

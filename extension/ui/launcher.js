@@ -23,7 +23,8 @@ export class WindowLauncher {
         if (!this._process)
             return null;
         return global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null)
-            .find(w => w.get_pid() === this._pid && w.get_window_type() === Meta.WindowType.NORMAL);
+            .find(w => w.get_pid() === this._pid && w.get_window_type() === Meta.WindowType.NORMAL &&
+                w.get_title() === 'OpsDeck');
     }
 
     _present(win) {
@@ -104,7 +105,10 @@ export class WindowLauncher {
     }
 
     _receive({type, id, action, kind}) {
-        if (type === 'select' && SOURCE_IDS.includes(id)) {
+        if (type === 'select' && id === null) {
+            this._visible = null;
+            this._hub.setVisible(null);
+        } else if (type === 'select' && SOURCE_IDS.includes(id)) {
             this._visible = id;
             this._hub.setVisible(id);
             if (id === 'ports')
