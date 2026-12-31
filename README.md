@@ -11,6 +11,10 @@ Monitor your system, follow live logs, and manage containers and packages from t
   <img src="docs/screenshots/system.png" alt="OpsDeck showing CPU and network activity, memory, GPU usage and three disk tiles">
 </picture>
 
+## What’s new in [1.14.2](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.14.2)
+
+In [Kubernetes](docs/guide.md#kubernetes), click the terminal icon beside a **Reachable** cluster to open your default shell with `KUBECONFIG` set to that file. Existing terminals stay unchanged. For files with several contexts, hover over the icon to see which context `kubectl` will use.
+
 ## What’s new in [1.14.1](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.14.1)
 
 Open [Appearance](docs/guide.md#appearance) to [compare icon themes](docs/screenshots/icon-picker.png) before applying one. The User Themes control stays visible and shows the saved Shell theme before you enable it. Changes revert after 15 seconds unless you choose **Keep**.
@@ -83,7 +87,7 @@ System detects USB drives as you plug them in. CPU and APT keep your place durin
 
 ## Install
 
-[Download the 1.14.1 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.14.1.zip), extract it, and run this in the extracted folder.
+[Download the 1.14.2 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.14.2.zip), extract it, and run this in the extracted folder.
 
 ```sh
 sh install.sh

@@ -118,6 +118,14 @@ export class KubernetesView extends SourceView {
         }
 
         const controls = hbox({spacing: 0, margin_end: 6});
+        if (row?.status === 'Reachable') {
+            const current = file.rows.find(context => context.current);
+            controls.append(this.actionButton({
+                key: `kubernetes:terminal:${file.path}`, iconName: 'utilities-terminal-symbolic', opensWindow: true,
+                accessibleName: `Open terminal with KUBECONFIG=${file.path}\nCurrent context: ${current?.name ?? 'None'}`,
+                run: () => this._source.openTerminal(file, row),
+            }));
+        }
         controls.append(button({iconName: 'opsdeck-refresh', accessibleName: 'Retry', styleClass: 'flat',
             sensitive: !file.pending && !this._moving, onClick: () => this._source.retry(file)}));
         if (this._source.eligible(file))

@@ -14,6 +14,7 @@ function check(value, message) {
 
 const home = GLib.get_home_dir();
 check(home === GLib.getenv('OPSDECK_KUBE_TEST') && GLib.find_program_in_path('kubectl') === home + '/kubectl' &&
+    GLib.find_program_in_path('xdg-terminal-exec') === home + '/xdg-terminal-exec' &&
     GLib.get_user_data_dir() === home + '/data', 'Run with make test-kubernetes');
 const settings = new Gio.Settings({schema_id: 'org.gnome.shell.extensions.opsdeck'});
 const scope = new Scope();
@@ -26,6 +27,7 @@ const put = (name, data) => GLib.file_set_contents(dir + '/' + name, data + '\n'
 const file = name => source.files.get(dir + '/' + name);
 const row = name => file(name)?.rows[0];
 const exists = path => GLib.file_test(path, GLib.FileTest.EXISTS);
+const read = path => new TextDecoder().decode(GLib.file_get_contents(path)[1]).trimEnd();
 const eligible = () => [...source.files.values()].filter(f => source.eligible(f));
 async function wait(test, message) {
     for (let n = 0; n < 180; n++) {
@@ -47,6 +49,9 @@ async function exerciseSource() {
     put('b.kubeconfig', 'timeout');
     put('broken-kubeconfig', 'invalid');
     put('login.yml', 'tls auth expired');
+    const special = "team's $HOME & (dev).yaml";
+    put(special, 'admin');
+    put('split:path.yaml', 'admin');
     put('pod.yaml', 'manifest');
     put('ignore.tmp', 'offline');
     Gio.File.new_for_path(dir + '/link.yaml').make_symbolic_link(dir + '/a.json', null);
@@ -58,6 +63,16 @@ async function exerciseSource() {
     check(reader.status === 'Reachable' && reader.nodes === 'Restricted' && managed.control === 'Unknown', 'Limited results');
     check(file('login.yml').rows.map(r => r.status ?? '').join(',') === ',,Reachable', 'Auth and TLS handling');
     check(file('broken-kubeconfig').error && file('pod.yaml').ignore && !file('ignore.tmp') && !file('link.yaml'), 'File filtering');
+    check(!(await source.openTerminal(file('mixed.yaml'), row('mixed.yaml'))).ok, 'Unreachable terminal');
+    check(!(await source.openTerminal(file('split:path.yaml'), row('split:path.yaml'))).ok, 'Ambiguous KUBECONFIG path');
+    check(!exists(home + '/exported'), 'Unexpected terminal launch');
+    check((await source.openTerminal(file(special), row(special))).ok, 'Terminal launch');
+    check(read(home + '/shell') === GLib.getenv('SHELL') && read(home + '/exported') === dir + '/' + special &&
+        GLib.getenv('KUBECONFIG') === home + '/original', 'Default shell or exported KUBECONFIG');
+    put(special, 'offline');
+    check(!(await source.openTerminal(file(special), row(special))).ok, 'Replaced kubeconfig opened');
+    GLib.unlink(dir + '/' + special);
+    print('✓ Kubernetes terminal shell, literal path, isolated environment and stale file protection');
     check(eligible().length === 2 && source.eligible(file('a.json')) && source.eligible(file('b.kubeconfig')), 'Unsafe candidates');
     const stale = eligible();
     await source.refresh();
@@ -105,12 +120,17 @@ async function exerciseWindow() {
     const window = new Gtk.Window({default_width: 460, default_height: 480});
     const hub = {sources: {kubernetes: source}, state: {kubernetes: {enabled: true}}};
     const messages = [];
-    const view = new KubernetesView({hub, scope, window, scrollTop() {}, toast: msg => messages.push(msg)});
+    let launch;
+    const view = new KubernetesView({hub, scope, window, scrollTop() {}, toast: msg => messages.push(msg),
+        isBusy: () => false, runAction: (_id, _key, fn, options) => {
+            check(!options.refresh, 'Terminal should leave the tab in place');
+            launch = fn();
+        }});
     const scroll = new Gtk.ScrolledWindow({child: view.actor});
     window.child = scroll;
     window.present();
     function find(parent, value) {
-        if (parent.label === value || parent.tooltip_text === value || parent.has_css_class(value))
+        if (parent.label === value || parent.tooltip_text === value || parent.icon_name === value || parent.has_css_class(value))
             return parent;
         for (let child = parent.get_first_child(); child; child = child.get_next_sibling()) {
             const found = find(child, value);
@@ -132,6 +152,13 @@ async function exerciseWindow() {
         put('three.yaml', 'admin');
         settings.set_strv('kubernetes-folders', [dir]);
         await wait(() => find(view.actor, 'Reachable') && view._clean.sensitive, 'Statuses');
+        const terminal = 'utilities-terminal-symbolic';
+        view._entry.text = 'Unreachable';
+        check(!find(view.actor, terminal), 'Terminal icon on an unreachable row');
+        view._entry.text = 'Reachable';
+        click(terminal);
+        check((await launch).ok && read(home + '/exported') === dir + '/three.yaml', 'Terminal used the wrong file');
+        view._entry.text = '';
         click('opsdeck-summary');
         check(find(view.actor, dir + '/one.yaml'), 'Cannot expand details');
         const original = file('one.yaml');

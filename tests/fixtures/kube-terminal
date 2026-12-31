@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Stand in for a terminal server with its own environment. Run the supplied
+# command and inspect what the new shell exports to a child process.
+unset KUBECONFIG
+"$@" <<'END'
+printf '%s\n' "$0" > "$HOME/shell"
+printenv KUBECONFIG > "$HOME/exported"
+END
+exit 0

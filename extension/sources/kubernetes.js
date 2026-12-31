@@ -4,7 +4,8 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 import {Scope} from '../lib/scope.js';
-import {run, which} from '../lib/subprocess.js';
+import {actionResult} from '../lib/source.js';
+import {launchInTerminal, run, self, which} from '../lib/subprocess.js';
 
 Gio._promisify(Gio.File.prototype, 'enumerate_children_async');
 Gio._promisify(Gio.FileEnumerator.prototype, 'next_files_async');
@@ -43,6 +44,17 @@ function defaultConfigId() {
     } catch {
         return null;
     }
+}
+
+async function userShell(cancellable) {
+    const executable = path => path && GLib.path_is_absolute(path) &&
+        GLib.file_test(path, GLib.FileTest.IS_REGULAR) && GLib.file_test(path, GLib.FileTest.IS_EXECUTABLE);
+    const shell = GLib.getenv('SHELL');
+    if (executable(shell))
+        return shell;
+    const account = await run(['/usr/bin/getent', 'passwd', String(self().uid)], {cancellable});
+    const loginShell = account.stdout.trim().split(':')[6];
+    return executable(loginShell) ? loginShell : '/bin/sh';
 }
 
 function contexts(output) {
@@ -333,6 +345,20 @@ export class KubernetesSource {
                 this._queue.push({file, row: context});
             }
         }
+    }
+
+    async openTerminal(file, row) {
+        const scope = this._scope;
+        if (!scope || !file.rows.includes(row) || row.status !== 'Reachable')
+            return actionResult(false, 'Choose a reachable cluster.');
+        if (file.path.includes(GLib.SEARCHPATH_SEPARATOR_S))
+            return actionResult(false, 'KUBECONFIG treats a colon in the path as a separator. Rename the file or folder first.');
+        const shell = await userShell(scope.cancellable);
+        if (scope.disposed || this.files.get(file.path) !== file || !unchanged(file))
+            return actionResult(false, 'The kubeconfig changed. Refresh and try again.');
+        // Set the variable inside the terminal, including for terminals that
+        // hand the command to an existing server with its own environment.
+        return launchInTerminal(['/usr/bin/env', `KUBECONFIG=${file.path}`, shell], scope);
     }
 
     eligible(file) {

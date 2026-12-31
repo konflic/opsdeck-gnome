@@ -99,6 +99,8 @@ Open **Kubernetes** to scan the selected folders. OpsDeck checks `config`, `kube
 
 The tab watches for file changes and refreshes every two minutes while open. Use the header refresh button to check all files sooner. Search by file, context, cluster, username or status.
 
+On a **Reachable** row, click the terminal icon to open your default shell with `KUBECONFIG` set to that file. Only the new shell and its child processes inherit this setting. For a file with multiple contexts, the tooltip shows the file’s current context. Use `kubectl --context NAME` to target a different one without editing the file.
+
 Use the trash icon on a row to remove one file or **Clean unreachable** to review all eligible files across watched folders, including results hidden by search. Every context in a file must be unreachable. OpsDeck protects `~/.kube/config` and skips changed files. Review the paths and contexts, then choose **Move to Trash** or **Cancel**. Only local kubeconfig files are affected. Cluster resources and separate key or certificate files stay intact.
 
 ## Trees and lists
