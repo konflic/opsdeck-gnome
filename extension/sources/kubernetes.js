@@ -66,7 +66,7 @@ function contexts(output) {
     }));
 }
 
-// Only direct transport failures qualify a file for removal. A credential
+// Only direct transport failures qualify a file for bulk cleanup. A credential
 // helper can itself fail with a network error unrelated to the cluster.
 function connectivity(result) {
     if (result.ok)
@@ -84,7 +84,7 @@ function connectivity(result) {
         /^Unable to connect to the server: (dial tcp|net\/http:|context deadline exceeded)/i.test(message)) {
         if (/connection refused|was refused/i.test(message))
             return {status: 'Unreachable', error: 'Connection refused'};
-        if (/no such host|temporary failure in name resolution/i.test(message))
+        if (/no such host|temporary failure in name resolution|lookup .+: server misbehaving/i.test(message))
             return {status: 'Unreachable', error: 'DNS lookup failed'};
         if (/no route to host|network is unreachable|i\/o timeout|deadline exceeded|timeout (awaiting|exceeded)/i.test(message))
             return {status: 'Unreachable', error: 'Network unavailable or request timed out'};
@@ -361,17 +361,27 @@ export class KubernetesSource {
         return launchInTerminal(['/usr/bin/env', `KUBECONFIG=${file.path}`, shell], scope);
     }
 
-    eligible(file) {
-        return this.files.get(file.path) === file && !file.handle.equal(DEFAULT_CONFIG) && file.id !== this._defaultId &&
-            !file.pending && !file.error && file.rows.length > 0 &&
-            file.rows.every(row => row.status === 'Unreachable');
+    isDefault(file) {
+        return file.handle.equal(DEFAULT_CONFIG) || file.id === this._defaultId;
     }
 
-    async trash(files) {
+    canRemove(file) {
+        // Wait for discovery to distinguish kubeconfigs from unrelated manifests.
+        return this.files.get(file.path) === file && !file.ignore && (file.rows.length > 0 || !file.pending);
+    }
+
+    eligible(file) {
+        return this.canRemove(file) && !this.isDefault(file) && !file.pending && !file.error &&
+            file.rows.length > 0 && file.rows.every(row => row.status === 'Unreachable');
+    }
+
+    async trash(files, {bulk = true} = {}) {
         const report = {moved: 0, skipped: 0, failed: 0, issues: []};
         const scope = this._scope;
         for (const file of files) {
-            if (scope.disposed || !this.eligible(file) || !unchanged(file) || file.id === defaultConfigId()) {
+            const allowed = bulk ? this.eligible(file) && file.id !== defaultConfigId()
+                : files.length === 1 && this.canRemove(file);
+            if (!scope || scope.disposed || !allowed || !unchanged(file)) {
                 report.skipped++;
                 report.issues.push(`${file.path} · Changed or no longer eligible`);
                 continue;
@@ -379,13 +389,14 @@ export class KubernetesSource {
             try {
                 // eslint-disable-next-line no-await-in-loop -- revalidate immediately before each move
                 await file.handle.trash_async(GLib.PRIORITY_DEFAULT, scope.cancellable);
+                file.cancel.cancel();
                 report.moved++;
             } catch {
                 report.failed++;
                 report.issues.push(`${file.path} · Could not move to Trash`);
             }
         }
-        if (!scope.disposed)
+        if (scope && !scope.disposed)
             this.refresh(false);
         return report;
     }

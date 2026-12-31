@@ -128,7 +128,7 @@ export class KubernetesView extends SourceView {
         }
         controls.append(button({iconName: 'opsdeck-refresh', accessibleName: 'Retry', styleClass: 'flat',
             sensitive: !file.pending && !this._moving, onClick: () => this._source.retry(file)}));
-        if (this._source.eligible(file))
+        if (this._source.canRemove(file))
             controls.append(button({iconName: 'opsdeck-delete', accessibleName: 'Remove file…', styleClass: 'flat',
                 sensitive: !this._moving, onClick: () => this._confirm([file], false)}));
         return this.expandable(key, name, line, details => {
@@ -144,13 +144,15 @@ export class KubernetesView extends SourceView {
     }
 
     _confirm(files, bulk) {
-        if (!files.length || this._moving || this._dialog || files.some(file => !this._source.eligible(file)))
+        if (!files.length || this._moving || this._dialog)
             return;
-        const list = files.map(file => `${file.path}\n${file.rows.map(row => row.name).join(', ')}`);
-        const scope = bulk ? 'All watched folders are included, even files hidden by search. ' : '';
-        const heading = files.length === 1 ? 'Move 1 kubeconfig to Trash?' : `Move ${files.length} kubeconfigs to Trash?`;
-        this._showDialog(heading, scope + 'Check your VPN or network first. Only local files will move to Trash.',
-            list, () => this._move(files));
+        const list = files.map(file => [file.path, ...file.rows.map(row => row.name)].join('\n'));
+        const heading = !bulk && this._source.isDefault(files[0]) ? 'Move your default kubeconfig to Trash?'
+            : files.length === 1 ? 'Move 1 kubeconfig to Trash?' : `Move ${files.length} kubeconfigs to Trash?`;
+        const body = bulk
+            ? 'All watched folders are included, even files hidden by search. Check your VPN or network first.'
+            : 'This moves the entire local file to Trash, including all its contexts. The clusters stay unchanged.';
+        this._showDialog(heading, body, list, () => this._move(files, bulk));
     }
 
     _showDialog(heading, body, lines, accept = null) {
@@ -176,10 +178,10 @@ export class KubernetesView extends SourceView {
         dialog.present();
     }
 
-    async _move(files) {
+    async _move(files, bulk) {
         this._moving = true;
         this.render();
-        const {moved, skipped, failed, issues} = await this._source.trash(files);
+        const {moved, skipped, failed, issues} = await this._source.trash(files, {bulk});
         this._moving = false;
         if (!this._active)
             return;

@@ -25,6 +25,8 @@ context=$2
 shift 3
 case "$context" in
     offline) echo 'The connection to the server example:443 was refused - did you specify the right host or port?' >&2; exit 1 ;;
+    dns) echo 'Unable to connect to the server: dial tcp: lookup api.example.test on 127.0.0.53:53: server misbehaving' >&2; exit 1 ;;
+    unknown) echo 'Unable to connect to the server: unexpected error' >&2; exit 1 ;;
     timeout) echo 'Unable to connect to the server: dial tcp 127.0.0.1:443: i/o timeout' >&2; exit 1 ;;
     tls) echo 'Unable to connect to the server: tls: failed to verify certificate' >&2; exit 1 ;;
     auth) echo 'Unable to connect to the server: getting credentials: exec plugin: connection refused' >&2; exit 1 ;;

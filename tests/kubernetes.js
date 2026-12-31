@@ -45,7 +45,7 @@ async function exerciseSource() {
     GLib.file_set_contents(kube + '/config', 'offline\n');
     put('foo-kubeconfig', 'admin reader managed');
     put('mixed.yaml', 'offline admin');
-    put('a.json', 'offline timeout');
+    put('a.json', 'offline dns');
     put('b.kubeconfig', 'timeout');
     put('broken-kubeconfig', 'invalid');
     put('login.yml', 'tls auth expired');
@@ -63,6 +63,9 @@ async function exerciseSource() {
     check(reader.status === 'Reachable' && reader.nodes === 'Restricted' && managed.control === 'Unknown', 'Limited results');
     check(file('login.yml').rows.map(r => r.status ?? '').join(',') === ',,Reachable', 'Auth and TLS handling');
     check(file('broken-kubeconfig').error && file('pod.yaml').ignore && !file('ignore.tmp') && !file('link.yaml'), 'File filtering');
+    const dns = file('a.json').rows[1];
+    check(dns.status === 'Unreachable' && dns.error === 'DNS lookup failed', 'Resolver failure was not recognized');
+    check(!source.canRemove(file('pod.yaml')) && source.canRemove(file('broken-kubeconfig')), 'Individual file filtering');
     check(!(await source.openTerminal(file('mixed.yaml'), row('mixed.yaml'))).ok, 'Unreachable terminal');
     check(!(await source.openTerminal(file('split:path.yaml'), row('split:path.yaml'))).ok, 'Ambiguous KUBECONFIG path');
     check(!exists(home + '/exported'), 'Unexpected terminal launch');
@@ -74,6 +77,14 @@ async function exerciseSource() {
     GLib.unlink(dir + '/' + special);
     print('✓ Kubernetes terminal shell, literal path, isolated environment and stale file protection');
     check(eligible().length === 2 && source.eligible(file('a.json')) && source.eligible(file('b.kubeconfig')), 'Unsafe candidates');
+    const shared = file('mixed.yaml');
+    check((await source.trash([shared])).skipped === 1 && exists(shared.path), 'Single-item bulk must protect mixed files');
+    check((await source.trash([shared], {bulk: false})).moved === 1 && !exists(shared.path), 'Individual multi-context removal');
+    await wait(() => !file('mixed.yaml') && !source.busy, 'Removed file still present');
+    const replaced = file('login.yml');
+    put('login.yml', 'admin');
+    check((await source.trash([replaced], {bulk: false})).skipped === 1 && exists(replaced.path), 'Replaced file was removed');
+    await wait(() => !source.busy, 'Replacement scan stalled');
     const stale = eligible();
     await source.refresh();
     check(!eligible().length, 'Files being rechecked must be protected');
@@ -147,7 +158,7 @@ async function exerciseWindow() {
     try {
         view.render();
         check(find(view.actor, 'Choose a trusted folder'), 'Missing onboarding');
-        put('one.yaml', 'offline');
+        put('one.yaml', 'unknown');
         put('two.yaml', 'offline timeout');
         put('three.yaml', 'admin');
         settings.set_strv('kubernetes-folders', [dir]);
@@ -158,6 +169,10 @@ async function exerciseWindow() {
         view._entry.text = 'Reachable';
         click(terminal);
         check((await launch).ok && read(home + '/exported') === dir + '/three.yaml', 'Terminal used the wrong file');
+        click('Remove file…');
+        check(find(view._dialog, dir + '/three.yaml\nadmin'), 'Wrong file in confirmation');
+        view._dialog.response('cancel');
+        check(exists(dir + '/three.yaml'), 'Cancel removed reachable file');
         view._entry.text = '';
         click('opsdeck-summary');
         check(find(view.actor, dir + '/one.yaml'), 'Cannot expand details');
@@ -165,6 +180,7 @@ async function exerciseWindow() {
         click('Retry');
         await wait(() => file('one.yaml') !== original && !source.busy, 'Retry');
         view.render();
+        check(!row('one.yaml').status && !source.eligible(file('one.yaml')), 'Unknown status must stay out of bulk cleanup');
         click('Remove file…');
         check(view._dialog.default_response === 'cancel', 'Destructive default');
         view._dialog.response('cancel');
@@ -184,6 +200,17 @@ async function exerciseWindow() {
         await wait(() => !view._clean.sensitive && messages.length === 2, 'Bulk removal');
         check(messages[1].startsWith('2 moved') && exists(dir + '/three.yaml') &&
             !exists(dir + '/two.yaml') && !exists(dir + '/four.yaml'), 'Wrong files moved');
+        click('Remove file…');
+        view._dialog.response('trash');
+        await wait(() => !exists(dir + '/three.yaml') && messages.length === 3, 'Reachable removal');
+        GLib.file_set_contents(kube + '/config', 'dns\n');
+        view._entry.text = '';
+        settings.set_strv('kubernetes-folders', [kube]);
+        await wait(() => find(view.actor, 'DNS lookup failed') && !view._clean.sensitive, 'Default file in bulk cleanup');
+        click('Remove file…');
+        check(view._dialog.heading.includes('default kubeconfig'), 'Default file warning missing');
+        view._dialog.response('trash');
+        await wait(() => !exists(kube + '/config') && messages.length === 4, 'Default kubeconfig removal');
         settings.set_strv('kubernetes-folders', []);
         await wait(() => !view._toolbar.visible && !source.files.size, 'Stop watching folder');
         print('✓ Kubernetes GTK search, expansion, Retry, cancel, individual and bulk Trash');

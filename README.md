@@ -11,6 +11,12 @@ Monitor your system, follow live logs, and manage containers and packages from t
   <img src="docs/screenshots/system.png" alt="OpsDeck showing CPU and network activity, memory, GPU usage and three disk tiles">
 </picture>
 
+## What’s new in [1.14.4](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.14.4)
+
+In [Kubernetes](docs/guide.md#kubernetes), use the trash icon on any row to review and remove the entire kubeconfig file, even when the cluster is reachable or its status is unknown. **Clean unreachable** still skips your default kubeconfig and requires every context in a file to be unreachable.
+
+OpsDeck now reports **DNS lookup failed** when the resolver returns “server misbehaving” and marks the cluster **Unreachable**.
+
 ## What’s new in [1.14.3](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.14.3)
 
 [Network → Recorder](docs/guide.md#optional-packet-recording) now requests one-time authorization through GNOME if your account lacks capture access. The retry keeps your selected interface and filter. Cancelling leaves no empty capture file.
@@ -39,7 +45,7 @@ The optional **Recorder** saves filtered captures for Wireshark using an availab
 
 Enable [Kubernetes](docs/guide.md#kubernetes) in **Settings → Modules** and add trusted kubeconfig folders. The tab uses local `kubectl` to show reachability, ready nodes, control-plane counts and your identity for each context.
 
-Choose **Clean unreachable** to review files across all watched folders before moving them to Trash. OpsDeck protects your default kubeconfig and files with any reachable context.
+Choose **Clean unreachable** to review files across all watched folders before moving them to Trash. Bulk cleanup skips your default kubeconfig and files with any reachable context.
 
 ## What’s new in [1.11.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.11.0)
 
@@ -91,7 +97,7 @@ System detects USB drives as you plug them in. CPU and APT keep your place durin
 
 ## Install
 
-[Download the 1.14.3 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.14.3.zip), extract it, and run this in the extracted folder.
+[Download the 1.14.4 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.14.4.zip), extract it, and run this in the extracted folder.
 
 ```sh
 sh install.sh
@@ -116,7 +122,7 @@ Click the indicator on any monitor to bring the dashboard there. Choose modules 
 | [Network](docs/guide.md#network) | Filter live connections, check interface rates, routes and firewall rules, and optionally record packets for Wireshark. |
 | [Ports](docs/screenshots/ports.png) · [SSH](docs/guide.md#ports-and-ssh) | Inspect listeners and tunnels, connect to SSH hosts, edit aliases and manage key pairs. |
 | [Docker](docs/screenshots/docker.png) | [Start a container](docs/screenshots/run.png), follow logs, remove [images](docs/screenshots/images.png) or inspect [volumes](docs/screenshots/volumes.png). |
-| [Kubernetes](docs/guide.md#kubernetes) | Check cluster reachability, node counts and identity with local `kubectl`. Review unreachable kubeconfigs before moving them to Trash. |
+| [Kubernetes](docs/guide.md#kubernetes) | Check cluster reachability, node counts and identity with local `kubectl`. Move individual kubeconfigs to Trash or clean up unreachable ones together. |
 | [APT](docs/screenshots/apt.png) · [Flatpak](docs/screenshots/flatpak.png) | Explore dependencies and [repositories](docs/screenshots/sources.png), or purge Flatpak apps and their data. |
 | [Appearance](docs/guide.md#appearance) | Preview and install themes, customize icons, cursors, wallpapers and fonts, and switch between profiles. |
 | [Panel](docs/screenshots/editor.png) | Move the language switcher, arrange blocks, style the taskbar and change favorite icons. |
