@@ -17,6 +17,8 @@ export function missingTool(id, find = which, exists = path => GLib.file_test(pa
         return find('ss') || find('who') || find('ssh') || find('ssh-keygen') ? null : 'OpenSSH, ss or who';
     case 'docker':
         return find('docker') ? null : 'Docker CLI';
+    case 'kubernetes':
+        return find('kubectl') ? null : 'kubectl';
     case 'flatpak':
         return find('flatpak') ? null : 'Flatpak';
     case 'apt':

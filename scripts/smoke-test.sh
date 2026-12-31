@@ -36,6 +36,11 @@ cp -r "$ROOT/scripts/smoke-driver" "$XDG_DATA_HOME/gnome-shell/extensions/$DRIVE
 
 cp "$ROOT/scripts/window-smoke.js" "$XDG_DATA_HOME/gnome-shell/extensions/$UUID/ui/main.js"
 mkdir "$HOME/bin"
+install -m 755 "$ROOT/tests/fixtures/kubectl" "$HOME/bin/kubectl"
+mkdir "$HOME/clusters"
+printf 'admin\n' > "$HOME/clusters/dev-kubeconfig"
+printf 'offline\n' > "$HOME/clusters/old-kubeconfig"
+printf 'timeout\n' > "$HOME/clusters/test-kubeconfig"
 cat > "$HOME/bin/flatpak" <<'MOCK'
 #!/bin/sh
 case "$1" in

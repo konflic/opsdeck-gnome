@@ -24,6 +24,7 @@ OpsDeck checks local tools when it starts and when you open, refocus or refresh 
 | Process actions | `kill` and `pkill` from procps. |
 | APT | APT, system Python 3 and `python3-apt`. The helper reads local metadata on demand. |
 | Docker | The `docker` client enables the view. Connection and permission errors appear inside it. Interactive actions also need a terminal. |
+| Kubernetes | Requires local `kubectl`. Opt in and choose trusted folders under Modules. Checks run in the dashboard while the tab is visible. Identity requires `kubectl auth whoami` support. |
 | Flatpak | The `flatpak` client enables the view even with no apps installed. |
 | Clipboard | GNOME Shell clipboard APIs. Opt in under Modules. |
 | Autostart | GIO and GLib read desktop entries on demand. No additional startup process runs. |
@@ -44,6 +45,7 @@ The helper verifies the ZIP against GitHub’s SHA-256 digest and checks the ext
 
 - `make test` exercises installation and rollback with a simulated GitHub API and runs the GJS tests, SVG rendering, large-message and terminal checks, and schema validation.
 - The SSH file tests use `ssh-keygen` in a temporary home. `make test-ssh-window` also uses Xvfb and a fake terminal to check the GTK dialogs, public clipboard, identity picker and config changes.
+- `make test-kubernetes` runs the kubeconfig tests with a temporary home and fake client. `make test-kubernetes-window` also requires `xvfb-run` and exercises confirmation dialogs and Trash in GTK.
 - `make pack` writes the installable ZIP to `dist/`.
 - `make smoke` uses a temporary home and private D-Bus session to exercise two virtual displays. Docker, Flatpak, terminal and browser actions use test doubles.
 - `make screenshots` captures the window in a separate GNOME session with sample data.

@@ -2,6 +2,7 @@
 
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 
 import {PACKAGE_VERSION} from 'resource:///org/gnome/Shell/Extensions/js/misc/config.js';
@@ -27,6 +28,8 @@ const MODULES = [
         subtitle: 'Monitor sessions and tunnels, connect to hosts and manage SSH keys.'},
     {id: 'docker', title: 'Docker',
         subtitle: 'Containers, images and volumes in the active Docker context.'},
+    {id: 'kubernetes', title: 'Kubernetes',
+        subtitle: 'Check clusters with kubectl while the tab is open. Only add trusted folders. Kubeconfigs, including files added later, can run local commands.'},
     {id: 'apt', title: 'APT',
         subtitle: 'Installed packages, dependencies and enabled APT repositories.'},
     {id: 'flatpak', title: 'Flatpak',
@@ -62,7 +65,7 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
         page.add(panel);
         panel.add(this._switch(settings, 'show-panel-counters', 'Show counters'));
         for (const m of MODULES) {
-            if (['cpu', 'apt', 'flatpak', 'logs', 'autostart', 'panel'].includes(m.id) || missingTool(m.id))
+            if (['cpu', 'apt', 'flatpak', 'logs', 'autostart', 'panel', 'kubernetes'].includes(m.id) || missingTool(m.id))
                 continue; // Sampled only when visible.
             const row = this._switch(settings, `show-${m.id}-counter`, m.title);
             settings.bind('show-panel-counters', row, 'sensitive', Gio.SettingsBindFlags.GET);
@@ -105,6 +108,10 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
                 : this._switch(settings, `enable-${m.id}`, 'Enabled');
             enable.add_prefix(new Gtk.Image({icon_name: `opsdeck-${m.id}`, pixel_size: 20}));
             group.add(enable);
+            if (!missing && m.id === 'kubernetes') {
+                this._kubernetesFolders(settings, group);
+                continue;
+            }
             if (missing || ['logs', 'autostart', 'panel'].includes(m.id))
                 continue;
 
@@ -139,6 +146,46 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
             }
         }
         return page;
+    }
+
+    _kubernetesFolders(settings, group) {
+        const key = 'kubernetes-folders';
+        const add = new Adw.ActionRow({title: 'Add trusted folder', subtitle: 'For example, ~/.kube. Subfolders are skipped.'});
+        const choose = new Gtk.Button({icon_name: 'list-add-symbolic', valign: Gtk.Align.CENTER, tooltip_text: 'Choose folder'});
+        add.add_suffix(choose);
+        add.activatable_widget = choose;
+        group.add(add);
+        const append = path => {
+            const row = new Adw.ActionRow({title: path, use_markup: false});
+            const remove = new Gtk.Button({icon_name: 'list-remove-symbolic', valign: Gtk.Align.CENTER,
+                tooltip_text: 'Stop watching this folder and keep its files'});
+            remove.connect('clicked', () => {
+                settings.set_strv(key, settings.get_strv(key).filter(p => p !== path));
+                group.remove(row);
+            });
+            row.add_suffix(remove);
+            group.add(row);
+        };
+        settings.get_strv(key).forEach(append);
+        choose.connect('clicked', () => {
+            const dialog = new Gtk.FileDialog({title: 'Choose a trusted local folder', accept_label: 'Trust folder'});
+            const kube = Gio.File.new_for_path(GLib.get_home_dir()).get_child('.kube');
+            if (kube.query_exists(null))
+                dialog.initial_folder = kube;
+            dialog.select_folder(add.get_root(), null, (picker, result) => {
+                try {
+                    const path = picker.select_folder_finish(result).get_path();
+                    const paths = settings.get_strv(key);
+                    if (!path)
+                        add.subtitle = 'Choose a local folder.';
+                    else if (!paths.includes(path) && settings.set_strv(key, [...paths, path]))
+                        append(path);
+                } catch (e) {
+                    if (!e.matches(Gtk.DialogError, Gtk.DialogError.DISMISSED))
+                        add.subtitle = 'Could not open this folder.';
+                }
+            });
+        });
     }
 
     _updatesPage(settings) {

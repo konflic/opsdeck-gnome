@@ -11,6 +11,12 @@ Monitor your system, follow live logs, and manage containers and packages from t
   <img src="docs/screenshots/system.png" alt="OpsDeck showing CPU and network activity, memory, GPU usage and three disk tiles">
 </picture>
 
+## What’s new in [1.12.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.12.0)
+
+Enable [Kubernetes](docs/guide.md#kubernetes) in **Settings → Modules** and add trusted kubeconfig folders. The tab uses local `kubectl` to show reachability, ready nodes, control-plane counts and your identity for each context.
+
+Choose **Clean unreachable** to review files across all watched folders before moving them to Trash. OpsDeck protects your default kubeconfig and files with any reachable context.
+
 ## What’s new in [1.11.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.11.0)
 
 [SSH](docs/guide.md#ports-and-ssh) now lets you connect in a terminal, choose a key and save host aliases in `~/.ssh/config`. Review changes before saving and restore the previous config if needed.
@@ -61,7 +67,7 @@ System detects USB drives as you plug them in. CPU and APT keep your place durin
 
 ## Install
 
-[Download the 1.11.0 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.11.0.zip), extract it, and run this in the extracted folder.
+[Download the 1.12.0 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.12.0.zip), extract it, and run this in the extracted folder.
 
 ```sh
 sh install.sh
@@ -85,6 +91,7 @@ Click the indicator on any monitor to bring the dashboard there. Choose modules 
 | [Logs](docs/screenshots/logs.png) | Compare recent activity and open [live text streams](docs/screenshots/stream.png) with independent filters. |
 | [Ports](docs/screenshots/ports.png) · [SSH](docs/guide.md#ports-and-ssh) | Inspect listeners and tunnels, connect to SSH hosts, edit aliases and manage key pairs. |
 | [Docker](docs/screenshots/docker.png) | [Start a container](docs/screenshots/run.png), follow logs, remove [images](docs/screenshots/images.png) or inspect [volumes](docs/screenshots/volumes.png). |
+| [Kubernetes](docs/guide.md#kubernetes) | Check cluster reachability, node counts and identity with local `kubectl`. Review unreachable kubeconfigs before moving them to Trash. |
 | [APT](docs/screenshots/apt.png) · [Flatpak](docs/screenshots/flatpak.png) | Explore dependencies and [repositories](docs/screenshots/sources.png), or purge Flatpak apps and their data. |
 | [Panel](docs/screenshots/editor.png) | Move the language switcher, arrange blocks, style the taskbar and change favorite icons. |
 | [Autostart](docs/screenshots/autostart.png) | Add login apps, pause them or restore system defaults. |

@@ -10,7 +10,7 @@ all: lint test pack
 lint:
 	npx eslint extension tests scripts eslint.config.js
 
-test: pack
+test: pack test-kubernetes
 	python3 -IB tests/updates.py
 	python3 -IB tests/ssh_files.py
 	gjs -m tests/run.js
@@ -66,3 +66,14 @@ test-ssh-window:
 	HOME="$$d" OPSDECK_SSH_TEST="$$d" PATH="$$d:$$PATH" GDK_BACKEND=x11 GTK_A11Y=none \
 	GIO_USE_VFS=local GSETTINGS_BACKEND=memory XDG_RUNTIME_DIR="$$d" DBUS_SESSION_BUS_ADDRESS=disabled: \
 	timeout 25s xvfb-run -a gjs -m tests/ssh-window.js
+
+.PHONY: test-kubernetes test-kubernetes-window
+test-kubernetes-window: KUBE_DISPLAY = xvfb-run -a
+test-kubernetes test-kubernetes-window:
+	@set -e; d=$$(mktemp -d); trap 'rm -rf "$$d"' EXIT; \
+	glib-compile-schemas --targetdir="$$d" extension/schemas; \
+	install -m 755 tests/fixtures/kubectl "$$d/kubectl"; \
+	HOME="$$d" OPSDECK_KUBE_TEST="$$d" PATH="$$d:$$PATH" XDG_DATA_HOME="$$d/data" \
+	XDG_CACHE_HOME="$$d/cache" XDG_RUNTIME_DIR="$$d" GSETTINGS_SCHEMA_DIR="$$d" GSETTINGS_BACKEND=memory \
+	GDK_BACKEND=x11 GTK_A11Y=none GIO_USE_VFS=local DBUS_SESSION_BUS_ADDRESS=disabled: \
+	timeout 30s $(KUBE_DISPLAY) gjs -m tests/kubernetes.js $@

@@ -70,6 +70,19 @@ Choose **New key** to generate an Ed25519 pair. Enter the passphrase in the term
 
 [Image actions](screenshots/images.png) · [Volumes](screenshots/volumes.png)
 
+## Kubernetes
+
+Install `kubectl`, enable **Settings → Modules → Kubernetes** and choose **Add trusted folder**. Only choose folders you trust, including files added later. [Kubeconfigs can run local commands](https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/). Removing a folder from Settings stops monitoring it and keeps all its files.
+
+Open **Kubernetes** to scan the selected folders. OpsDeck checks `config`, `kubeconfig`, `*-kubeconfig`, `*.kubeconfig`, YAML and JSON files. It skips subfolders and symbolic links. Each context gets its own row. A star marks the file’s current context. OpsDeck leaves your active context unchanged.
+
+- **Reachable** means the API responded, even if it denied access. The row shows ready nodes out of all nodes, visible control-plane nodes (CP) and the username reported by the API. Expand it for the full file path, last check and any errors.
+- **Unreachable** means the connection failed. Check your network or VPN and choose **Retry** to recheck the file. Pending or inconclusive checks have no status badge.
+
+The tab watches for file changes and refreshes every two minutes while open. Use the header refresh button to check all files sooner. Search by file, context, cluster, username or status.
+
+Use the trash icon on a row to remove one file or **Clean unreachable** to review all eligible files across watched folders, including results hidden by search. Every context in a file must be unreachable. OpsDeck protects `~/.kube/config` and skips changed files. Review the paths and contexts, then choose **Move to Trash** or **Cancel**. Only local kubeconfig files are affected. Cluster resources and separate key or certificate files stay intact.
+
 ## Trees and lists
 
 CPU and APT each remember their own **Tree** or **List** mode. Click the mode button beside search to switch. Trees start folded. The icon beside the mode button unfolds or folds all branches without opening detail cards. Indentation shows nesting. **Right-click a parent** to fold or unfold its children. **Left-click** to inspect details. The details also include a button to hide or show children. Search reveals matching entries and their ancestors. Both views load 50 entries at a time as you scroll. Refreshes keep your scroll position, loaded batches, and open rows for items that still exist.

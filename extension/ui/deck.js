@@ -12,6 +12,7 @@ import {ClipboardView} from './views/clipboard.js';
 import {CpuView} from './views/cpu.js';
 import {DockerView} from './views/docker.js';
 import {FlatpakView} from './views/flatpak.js';
+import {KubernetesView} from './views/kubernetes.js';
 import {LogsView} from './views/logs.js';
 import {PanelView} from './views/panel.js';
 import {PortsView} from './views/ports.js';
@@ -26,6 +27,7 @@ const MODULES = {
     ports: ['Ports', 'Listening Ports', PortsView],
     ssh: ['SSH', 'SSH', SshView],
     docker: ['Docker', 'Docker', DockerView],
+    kubernetes: ['Kubernetes', 'Kubernetes', KubernetesView],
     apt: ['APT', 'APT Packages', AptView],
     flatpak: ['Flatpak', 'Flatpak Apps', FlatpakView],
     clipboard: ['Clipboard', 'Clipboard', ClipboardView],

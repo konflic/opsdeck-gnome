@@ -1,0 +1,43 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Each test kubeconfig is a space-separated list of context names.
+set -eu
+[ "$1" = --kubeconfig ] && [ -f "$2" ] || exit 2
+file=$2
+shift 2
+if [ "$1 $2" = "config view" ]; then
+    [ "$3" = "-o" ] || exit 2
+    case "$4" in go-template=*) ;; *) exit 2 ;; esac
+    read -r names < "$file"
+    case "$names" in
+        manifest) echo 'no kind "Pod" is registered' >&2; exit 1 ;;
+        invalid) exit 1 ;;
+        slow) echo started >> "$HOME/start"; exec sleep 15 ;;
+    esac
+    printf '"%s"\n"demo"\n' "${names%% *}"
+    for name in $names; do
+        printf '["%s","demo"]\n' "$name"
+    done
+    exit 0
+fi
+[ "$1" = --context ] && [ "$3" = --request-timeout=5s ] || exit 2
+context=$2
+shift 3
+case "$context" in
+    offline) echo 'The connection to the server example:443 was refused - did you specify the right host or port?' >&2; exit 1 ;;
+    timeout) echo 'Unable to connect to the server: dial tcp 127.0.0.1:443: i/o timeout' >&2; exit 1 ;;
+    tls) echo 'Unable to connect to the server: tls: failed to verify certificate' >&2; exit 1 ;;
+    auth) echo 'Unable to connect to the server: getting credentials: exec plugin: connection refused' >&2; exit 1 ;;
+    expired) echo 'error: You must be logged in to the server (Unauthorized)' >&2; exit 1 ;;
+esac
+case "$*" in
+    'get --raw=/readyz') echo ok ;;
+    'auth whoami -o json') echo '{"status":{"userInfo":{"username":"alice"}}}' ;;
+    'get nodes -o json')
+        case "$context" in
+            reader) echo 'Error from server (Forbidden)' >&2; exit 1 ;;
+            managed) echo '{"items":[{}]}' ;;
+            *) echo '{"items":[{"metadata":{"labels":{"node-role.kubernetes.io/control-plane":"","node-role.kubernetes.io/master":""}},"status":{"conditions":[{"type":"Ready","status":"True"}]}},{"metadata":{"labels":{"node-role.kubernetes.io/master":""}}},{"status":{"conditions":[{"type":"Ready","status":"False"}]}}]}' ;;
+        esac ;;
+    *) exit 2 ;;
+esac

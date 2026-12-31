@@ -59,6 +59,15 @@
       <summary>Enable the Docker module</summary>
     </key>
 
+    <key name="enable-kubernetes" type="b">
+      <default>false</default>
+      <summary>Check Kubernetes clusters while the Kubernetes tab is open</summary>
+    </key>
+    <key name="kubernetes-folders" type="as">
+      <default>[]</default>
+      <summary>Trusted local folders containing kubeconfigs</summary>
+    </key>
+
     <!-- Refresh intervals (seconds) -->
     <key name="refresh-interval-system" type="i">
       <range min="1" max="60"/>

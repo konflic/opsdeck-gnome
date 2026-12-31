@@ -143,7 +143,7 @@ async function exercise({window, deck, hub, settings}) {
                 program: 'demo', pid: '123', unit: 'demo.service', message: options.query || 'Example <demo> & text',
             }))};
     };
-    const nav = Object.values(deck._navButtons).map(({actor}) => actor.child);
+    const nav = Object.values(deck._navButtons).filter(({actor}) => actor.visible).map(({actor}) => actor.child);
     for (const col of [0, 1]) {
         const xs = nav.map(line => children(line)[col].compute_bounds(window)[1].get_x());
         check(Math.max(...xs) - Math.min(...xs) < 2, 'Sidebar is not aligned');
@@ -185,6 +185,28 @@ async function exercise({window, deck, hub, settings}) {
     await sleep(250);
     check(!hub.state.clipboard.data.items.length, 'Remove failed');
     console.log('SMOKE GTK sidebar and clipboard actions passed');
+
+    check(!deck._navButtons.kubernetes.actor.visible, 'Kubernetes should be opt-in');
+    const clusters = GLib.get_home_dir() + '/clusters';
+    check(clusters.startsWith('/tmp/opsdeck-smoke.') &&
+        GLib.find_program_in_path('kubectl') === GLib.get_home_dir() + '/bin/kubectl', 'Require isolated kubectl');
+    settings.set_strv('kubernetes-folders', [clusters]);
+    settings.set_boolean('enable-kubernetes', true);
+    check(deck._navButtons.kubernetes.actor.visible, 'Missing Kubernetes tab');
+    const kubernetes = await select('kubernetes');
+    const kube = hub.sources.kubernetes;
+    for (let tries = 0; tries < 40 && kube.busy; tries++)
+        await sleep(50);
+    kubernetes.render();
+    check(rows(kubernetes).length === 3 && find(kubernetes.actor, w => w.label === 'Reachable') &&
+        find(kubernetes.actor, w => w.label === 'Unreachable'), 'Kubernetes results missing');
+    click(kubernetes.actor, 'Clean unreachable');
+    check(kubernetes._dialog.heading.includes('2 kubeconfigs'), 'Unexpected bulk removal count');
+    kubernetes._dialog.response('cancel');
+    check(kube.files.size === 3, 'Kubernetes cancel failed');
+    settings.set_boolean('enable-kubernetes', false);
+    check(!kube.files.size && !deck._navButtons.kubernetes.actor.visible, 'Kubernetes did not stop');
+    console.log('SMOKE GTK opt-in Kubernetes checks, confirmation and disable passed');
 
     const scrollBatch = async view => {
         await sleep(250);
