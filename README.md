@@ -11,6 +11,12 @@ Monitor your system, follow live logs, and manage containers and packages from t
   <img src="docs/screenshots/system.png" alt="OpsDeck showing CPU and network activity, memory, GPU usage and three disk tiles">
 </picture>
 
+## What’s new in [1.13.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.13.0)
+
+Open [Network](docs/guide.md#network) to filter live connections by process, port or subnet. See which TCP connections are moving data, check interface rates and routes, and inspect local firewall rules.
+
+The optional **Recorder** saves filtered captures for Wireshark using an available `dumpcap` or `tcpdump`. Recording requires existing capture permissions and stops when you leave Network.
+
 ## What’s new in [1.12.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.12.0)
 
 Enable [Kubernetes](docs/guide.md#kubernetes) in **Settings → Modules** and add trusted kubeconfig folders. The tab uses local `kubectl` to show reachability, ready nodes, control-plane counts and your identity for each context.
@@ -67,7 +73,7 @@ System detects USB drives as you plug them in. CPU and APT keep your place durin
 
 ## Install
 
-[Download the 1.12.0 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.12.0.zip), extract it, and run this in the extracted folder.
+[Download the 1.13.0 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.13.0.zip), extract it, and run this in the extracted folder.
 
 ```sh
 sh install.sh
@@ -89,6 +95,7 @@ Click the indicator on any monitor to bring the dashboard there. Choose modules 
 | --- | --- |
 | [System](docs/screenshots/system.png) · [CPU](docs/screenshots/cpu.png) | Check disk space and sort processes by CPU or memory. |
 | [Logs](docs/screenshots/logs.png) | Compare recent activity and open [live text streams](docs/screenshots/stream.png) with independent filters. |
+| [Network](docs/guide.md#network) | Filter live connections, check interface rates, routes and firewall rules, and optionally record packets for Wireshark. |
 | [Ports](docs/screenshots/ports.png) · [SSH](docs/guide.md#ports-and-ssh) | Inspect listeners and tunnels, connect to SSH hosts, edit aliases and manage key pairs. |
 | [Docker](docs/screenshots/docker.png) | [Start a container](docs/screenshots/run.png), follow logs, remove [images](docs/screenshots/images.png) or inspect [volumes](docs/screenshots/volumes.png). |
 | [Kubernetes](docs/guide.md#kubernetes) | Check cluster reachability, node counts and identity with local `kubectl`. Review unreachable kubeconfigs before moving them to Trash. |

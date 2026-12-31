@@ -11,6 +11,8 @@ export function missingTool(id, find = which, exists = path => GLib.file_test(pa
         return find('ps') ? null : 'procps (ps)';
     case 'logs':
         return find('journalctl') ? null : 'systemd (journalctl)';
+    case 'network':
+        return find('ss') || find('ip') ? null : 'iproute2 (ss or ip)';
     case 'ports':
         return find('ss') ? null : 'iproute2 (ss)';
     case 'ssh':

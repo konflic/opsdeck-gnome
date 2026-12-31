@@ -19,6 +19,7 @@ OpsDeck checks local tools when it starts and when you open, refocus or refresh 
 | System | Linux procfs, sysfs and filesystem queries. GNOME reports media changes. The standard `lsblk` tool from util-linux adds USB labels, physical capacity and unmounted drives. NVIDIA readings use `nvidia-smi` when available and the GPU is awake. |
 | CPU | `ps` from procps. Without `top`, the view uses lifetime CPU averages. |
 | Logs | `journalctl` from systemd. The GTK dashboard reads summaries on demand. Each live text window follows its source with your existing journal permissions. |
+| Network | `ss` and `ip` from iproute2. Firewall views use the selected local tool from nftables, iptables, UFW or firewalld. Optional `pkexec` enables a one-time authorized read. Recording uses `dumpcap` or `tcpdump` with existing capture permissions. |
 | Ports | `ss` from iproute2. |
 | SSH | `who` for incoming sessions, `ss` for outgoing connections. Hosts and Keys use system Python 3 and its standard library. Install `openssh-client` for `ssh` and `ssh-keygen`. Connecting and generating keys use a terminal. |
 | Process actions | `kill` and `pkill` from procps. |
@@ -44,6 +45,7 @@ The helper verifies the ZIP against GitHub’s SHA-256 digest and checks the ext
 ## Development
 
 - `make test` exercises installation and rollback with a simulated GitHub API and runs the GJS tests, SVG rendering, large-message and terminal checks, and schema validation.
+- `make test-network-window` uses Xvfb and simulated sockets, firewall commands and capture tools. It checks filtering, permission errors, private file creation and stopping without recording live traffic.
 - The SSH file tests use `ssh-keygen` in a temporary home. `make test-ssh-window` also uses Xvfb and a fake terminal to check the GTK dialogs, public clipboard, identity picker and config changes.
 - `make test-kubernetes` runs the kubeconfig tests with a temporary home and fake client. `make test-kubernetes-window` also requires `xvfb-run` and exercises confirmation dialogs and Trash in GTK.
 - `make pack` writes the installable ZIP to `dist/`.

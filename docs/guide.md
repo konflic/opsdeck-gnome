@@ -40,6 +40,24 @@ The viewer reads the local systemd journal with your current permissions. **APT 
 
 OpsDeck does not save log searches or stream contents to disk. Copied text can contain sensitive data and may stay in clipboard history. Pause clipboard capture before copying secrets.
 
+## Network
+
+**Activity** samples the local TCP and UDP sockets about every two seconds. Established connections and sockets with recent TCP traffic appear first. Expand a row to inspect both endpoints, queues, and TCP counters and round-trip time when available. **Pause** holds the snapshot while you inspect it. The graph sums non-loopback interfaces, including virtual links, so the same traffic can count on more than one link.
+
+Combine search terms with spaces. Try `tcp port:443` for an exact port on either end, `udp 192.168.1.0/24` for a subnet, or `ssh estab` for an active SSH process. You can also search by PID, IPv6 address or socket state. **Copy matching sockets** includes rows beyond the current scroll position.
+
+The dashboard sees the current network namespace. The OS may hide process owners. Short connections can fall between samples, and unconnected UDP sockets may have no peer. OpsDeck sends no probes to other hosts.
+
+**Interfaces** shows addresses, link state, MTU, traffic rates, packet counts, drops, errors, DNS entries from `/etc/resolv.conf` and IPv4 and IPv6 routes. Search for an interface name or `default` to narrow the list.
+
+**Firewall** reads one ruleset at a time. Choose nftables, IPv4 or IPv6 iptables, UFW or firewalld. Search filters individual lines. Clear it to see the surrounding rules. If access is denied and polkit is available, **Read as administrator** requests authorization for the displayed read-only command once. Refreshes use your regular account.
+
+### Optional packet recording
+
+In **Network → Recorder**, choose an interface or `any`, review the capture filter, then select **Start recording**. Activity searches do not limit the recording. Use [pcap capture filters](https://www.wireshark.org/docs/man-pages/pcap-filter.html) such as `udp port 53` or `net 192.168.1.0/24 and tcp`. A blank filter includes all traffic visible to the selected interface. Capture requires existing permissions and never starts automatically.
+
+**Stop recording** remains available across the Network pages. Leaving Network, closing the dashboard, reaching 50,000 packets or running for five minutes ends the recording. Each packet is truncated to 256 bytes and can still contain sensitive data. **Open captures folder** shows the private files in `$XDG_DATA_HOME/opsdeck/captures` (usually `~/.local/share/opsdeck/captures`). Open them in Wireshark and delete them when finished. OpsDeck prefers [dumpcap](https://www.wireshark.org/docs/man-pages/dumpcap.html) for pcapng and uses tcpdump for pcap when dumpcap is unavailable.
+
 ## Ports and SSH
 
 Click a port to see bind addresses, visible processes and container mappings. Open a local service in the browser or stop a process you own. OpsDeck protects essential desktop processes.

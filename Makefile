@@ -14,6 +14,7 @@ test: pack test-kubernetes
 	python3 -IB tests/updates.py
 	python3 -IB tests/ssh_files.py
 	gjs -m tests/run.js
+	gjs -m tests/network.js
 	gjs -m tests/logs.js
 	gjs -m tests/autostart.js
 	gjs -m tests/icons.js
@@ -77,3 +78,12 @@ test-kubernetes test-kubernetes-window:
 	XDG_CACHE_HOME="$$d/cache" XDG_RUNTIME_DIR="$$d" GSETTINGS_SCHEMA_DIR="$$d" GSETTINGS_BACKEND=memory \
 	GDK_BACKEND=x11 GTK_A11Y=none GIO_USE_VFS=local DBUS_SESSION_BUS_ADDRESS=disabled: \
 	timeout 30s $(KUBE_DISPLAY) gjs -m tests/kubernetes.js $@
+
+.PHONY: test-network-window
+test-network-window:
+	@set -e; d=$$(mktemp -d); trap 'rm -rf "$$d"' EXIT; \
+	for name in ss ip dumpcap tcpdump nft iptables-save; do install -m 755 tests/fixtures/network "$$d/$$name"; done; \
+	HOME="$$d" OPSDECK_NETWORK_TEST="$$d" PATH="$$d:$$PATH" XDG_DATA_HOME="$$d/data" \
+	XDG_CACHE_HOME="$$d/cache" XDG_RUNTIME_DIR="$$d" GSETTINGS_BACKEND=memory \
+	GDK_BACKEND=x11 GTK_A11Y=none GIO_USE_VFS=local DBUS_SESSION_BUS_ADDRESS=disabled: \
+	G_DEBUG=fatal-criticals GSK_RENDERER=cairo timeout 20s xvfb-run -a gjs -m tests/network-window.js

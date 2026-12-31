@@ -25,7 +25,7 @@ import {Deck} from './deck.js';
 const APP_ID = 'io.github.konflic.OpsDeck';
 const dir = Gio.File.new_for_uri(import.meta.url).get_parent().get_parent();
 
-const LOCAL = ['logs', 'autostart', 'panel', 'kubernetes'];
+const LOCAL = ['logs', 'autostart', 'panel', 'kubernetes', 'network'];
 
 function model(settings, scope, send) {
     // Shell polls summaries. The GTK process loads open rows and runs actions

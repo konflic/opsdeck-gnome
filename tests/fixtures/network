@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+case "${0##*/}" in
+    ss)
+        echo 'tcp ESTAB 0 0 192.0.2.1:50000 198.51.100.55:443 users:(("browser",pid=12,fd=4)) rtt:45/9'
+        echo 'udp UNCONN 0 0 127.0.0.1:53 0.0.0.0:*'
+        ;;
+    ip)
+        case "$1" in
+            -j) echo '[{"ifname":"enp4s0","operstate":"UP","mtu":1500,"addr_info":[{"local":"192.0.2.1","prefixlen":24}],"stats64":{"rx":{"bytes":800},"tx":{"bytes":250}}}]' ;;
+            -4) echo 'default via 192.0.2.254 dev enp4s0' ;;
+        esac
+        ;;
+    nft) echo 'Permission denied' >&2; exit 1 ;;
+    iptables-save) printf '%s\n' '*filter' '-A INPUT -i lo -j ACCEPT' 'COMMIT' ;;
+    dumpcap|tcpdump)
+        case "$*" in
+            *bad-filter*) echo 'Invalid capture filter' >&2; exit 1 ;;
+        esac
+        trap 'echo flushed; exit 0' INT
+        echo 'simulated capture'
+        printf '%s\n' "$@" > "$HOME/args"
+        while :; do sleep 0.1; done
+        ;;
+esac

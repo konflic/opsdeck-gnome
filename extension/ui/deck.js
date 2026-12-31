@@ -14,6 +14,7 @@ import {DockerView} from './views/docker.js';
 import {FlatpakView} from './views/flatpak.js';
 import {KubernetesView} from './views/kubernetes.js';
 import {LogsView} from './views/logs.js';
+import {NetworkView} from './views/network.js';
 import {PanelView} from './views/panel.js';
 import {PortsView} from './views/ports.js';
 import {SshView} from './views/ssh.js';
@@ -24,6 +25,7 @@ const MODULES = {
     cpu: ['CPU', 'CPU · Processes', CpuView],
     logs: ['Logs', 'System Logs', LogsView],
     autostart: ['Autostart', 'Startup Applications', AutostartView],
+    network: ['Network', 'Network', NetworkView],
     ports: ['Ports', 'Listening Ports', PortsView],
     ssh: ['SSH', 'SSH', SshView],
     docker: ['Docker', 'Docker', DockerView],

@@ -186,6 +186,15 @@ async function exercise({window, deck, hub, settings}) {
     check(!hub.state.clipboard.data.items.length, 'Remove failed');
     console.log('SMOKE GTK sidebar and clipboard actions passed');
 
+    if (deck._navButtons.network.actor.visible) {
+        const network = await select('network');
+        check(network._active && !network._recorder.active, 'Network should open without recording');
+        settings.set_boolean('enable-network', false);
+        check(!network._active && !network._timer && !network._request, 'Network polling did not stop');
+        settings.set_boolean('enable-network', true);
+        console.log('SMOKE Network opened without capture and stopped on disable');
+    }
+
     check(!deck._navButtons.kubernetes.actor.visible, 'Kubernetes should be opt-in');
     const clusters = GLib.get_home_dir() + '/clusters';
     check(clusters.startsWith('/tmp/opsdeck-smoke.') &&

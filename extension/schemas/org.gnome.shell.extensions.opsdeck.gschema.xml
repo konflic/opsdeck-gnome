@@ -46,6 +46,10 @@
       <default>true</default>
       <summary>Enable the local system metrics module</summary>
     </key>
+    <key name="enable-network" type="b">
+      <default>true</default>
+      <summary>Show local network activity and configuration</summary>
+    </key>
     <key name="enable-ports" type="b">
       <default>true</default>
       <summary>Enable the listening ports module</summary>
