@@ -11,6 +11,7 @@ import {missingTool} from '../lib/availability.js';
 import {Channel} from '../lib/channel.js';
 import {SOURCE_IDS} from '../lib/hub.js';
 import {Scope} from '../lib/scope.js';
+import {AppearanceSource} from '../sources/appearance.js';
 import {AptSource} from '../sources/apt.js';
 import {AutostartSource} from '../sources/autostart.js';
 import {CpuSource} from '../sources/cpu.js';
@@ -25,7 +26,7 @@ import {Deck} from './deck.js';
 const APP_ID = 'io.github.konflic.OpsDeck';
 const dir = Gio.File.new_for_uri(import.meta.url).get_parent().get_parent();
 
-const LOCAL = ['logs', 'autostart', 'panel', 'kubernetes', 'network'];
+const LOCAL = ['logs', 'autostart', 'panel', 'appearance', 'kubernetes', 'network'];
 
 function model(settings, scope, send) {
     // Shell polls summaries. The GTK process loads open rows and runs actions
@@ -36,7 +37,8 @@ function model(settings, scope, send) {
         state: Object.fromEntries([...SOURCE_IDS, ...LOCAL].map(id => [id, {shared: SOURCE_IDS.includes(id),
             enabled: settings.get_boolean(`enable-${id}`) && !missingTool(id),
             data: null, details: null, detailKind: null}])),
-        sources: {clipboard, kubernetes: new KubernetesSource(settings), autostart: new AutostartSource(), logs: new LogsSource(), apt: new AptSource(scope, settings), cpu: new CpuSource(scope), ports: new PortsSource(scope),
+        sources: {clipboard, kubernetes: new KubernetesSource(settings),
+            appearance: new AppearanceSource(), autostart: new AutostartSource(), logs: new LogsSource(), apt: new AptSource(scope, settings), cpu: new CpuSource(scope), ports: new PortsSource(scope),
             docker: new DockerSource(scope), ssh: new SshSource(scope), flatpak: new FlatpakSource(scope)},
         setVisible: id => send({type: 'select', id: LOCAL.includes(id) ? null : id}),
         refresh: id => send({type: 'refresh', id}),

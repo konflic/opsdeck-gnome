@@ -11,6 +11,12 @@ Monitor your system, follow live logs, and manage containers and packages from t
   <img src="docs/screenshots/system.png" alt="OpsDeck showing CPU and network activity, memory, GPU usage and three disk tiles">
 </picture>
 
+## What’s new in [1.14.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.14.0)
+
+[Appearance](docs/guide.md#appearance) lets you preview installed icons and cursors, choose Shell and GTK themes, and adjust fonts, sounds and wallpapers. Save profiles to switch between setups or export them for another computer.
+
+Drop a theme folder or archive onto Appearance, paste an HTTPS link or browse GitHub releases in **Discover**. Review variants before installing. OpsDeck backs up replaced themes and moves removed personal themes to Trash.
+
 ## What’s new in [1.13.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.13.0)
 
 Open [Network](docs/guide.md#network) to filter live connections by process, port or subnet. See which TCP connections are moving data, check interface rates and routes, and inspect local firewall rules.
@@ -73,7 +79,7 @@ System detects USB drives as you plug them in. CPU and APT keep your place durin
 
 ## Install
 
-[Download the 1.13.0 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.13.0.zip), extract it, and run this in the extracted folder.
+[Download the 1.14.0 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.14.0.zip), extract it, and run this in the extracted folder.
 
 ```sh
 sh install.sh
@@ -100,6 +106,7 @@ Click the indicator on any monitor to bring the dashboard there. Choose modules 
 | [Docker](docs/screenshots/docker.png) | [Start a container](docs/screenshots/run.png), follow logs, remove [images](docs/screenshots/images.png) or inspect [volumes](docs/screenshots/volumes.png). |
 | [Kubernetes](docs/guide.md#kubernetes) | Check cluster reachability, node counts and identity with local `kubectl`. Review unreachable kubeconfigs before moving them to Trash. |
 | [APT](docs/screenshots/apt.png) · [Flatpak](docs/screenshots/flatpak.png) | Explore dependencies and [repositories](docs/screenshots/sources.png), or purge Flatpak apps and their data. |
+| [Appearance](docs/guide.md#appearance) | Preview and install themes, customize icons, cursors, wallpapers and fonts, and switch between profiles. |
 | [Panel](docs/screenshots/editor.png) | Move the language switcher, arrange blocks, style the taskbar and change favorite icons. |
 | [Autostart](docs/screenshots/autostart.png) | Add login apps, pause them or restore system defaults. |
 | [Clipboard](docs/screenshots/clipboard.png) | Pin copied text and files, hide previews or pause capture. History stays in memory. |

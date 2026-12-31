@@ -12,6 +12,8 @@ lint:
 
 test: pack test-kubernetes
 	python3 -IB tests/updates.py
+	python3 -IB tests/themes.py
+	GSETTINGS_BACKEND=memory gjs -m tests/appearance.js
 	python3 -IB tests/ssh_files.py
 	gjs -m tests/run.js
 	gjs -m tests/network.js
@@ -67,6 +69,15 @@ test-ssh-window:
 	HOME="$$d" OPSDECK_SSH_TEST="$$d" PATH="$$d:$$PATH" GDK_BACKEND=x11 GTK_A11Y=none \
 	GIO_USE_VFS=local GSETTINGS_BACKEND=memory XDG_RUNTIME_DIR="$$d" DBUS_SESSION_BUS_ADDRESS=disabled: \
 	timeout 25s xvfb-run -a gjs -m tests/ssh-window.js
+
+.PHONY: test-appearance-window
+test-appearance-window:
+	@set -e; d=$$(mktemp -d); trap 'rm -rf "$$d"' EXIT; \
+	glib-compile-schemas --targetdir="$$d" extension/schemas; \
+	HOME="$$d" OPSDECK_APPEARANCE_TEST="$$d" XDG_DATA_HOME="$$d/data" XDG_CONFIG_HOME="$$d/config" \
+	XDG_CACHE_HOME="$$d/cache" XDG_RUNTIME_DIR="$$d" GSETTINGS_SCHEMA_DIR="$$d" GSETTINGS_BACKEND=memory \
+	GDK_BACKEND=x11 GTK_A11Y=none GIO_USE_VFS=local DBUS_SESSION_BUS_ADDRESS=disabled: \
+	timeout 30s xvfb-run -a gjs -m tests/appearance-window.js
 
 .PHONY: test-kubernetes test-kubernetes-window
 test-kubernetes-window: KUBE_DISPLAY = xvfb-run -a

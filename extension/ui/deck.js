@@ -6,6 +6,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 import {CancelledError} from '../lib/scope.js';
 import {ConfirmTracker} from './confirm.js';
 import {button, hbox, label, vbox} from './widgets.js';
+import {AppearanceView} from './views/appearance.js';
 import {AptView} from './views/apt.js';
 import {AutostartView} from './views/autostart.js';
 import {ClipboardView} from './views/clipboard.js';
@@ -33,6 +34,7 @@ const MODULES = {
     apt: ['APT', 'APT Packages', AptView],
     flatpak: ['Flatpak', 'Flatpak Apps', FlatpakView],
     clipboard: ['Clipboard', 'Clipboard', ClipboardView],
+    appearance: ['Appearance', 'Desktop Appearance', AppearanceView],
     panel: ['Panel', 'Panel', PanelView],
 };
 
@@ -48,6 +50,7 @@ export class Deck {
         const openPreferences = () => send({type: 'settings'});
         const ctx = {
             hub, settings, scope, window, send, openPreferences,
+            openPackage: name => { this.select('apt'); this._views.apt._select(false); this._views.apt._entry.text = name; },
             toast: title => this._overlay.add_toast(new Adw.Toast({title: title.replaceAll('&', '&amp;').replaceAll('<', '&lt;')})),
             confirm: this._confirm,
             scrollTop: () => { this._scroll.vadjustment.value = 0; },

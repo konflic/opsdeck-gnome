@@ -125,6 +125,26 @@ CPU uses `ps` and `top` from procps. Sorting applies to siblings in Tree mode an
 
 ![Flatpak installation and runtime](screenshots/flatpak.png)
 
+## Appearance
+
+Open **Appearance → Overview** to change desktop icons, cursor theme and size, GNOME Shell, GTK apps, event sounds, fonts, text scaling and wallpapers. Light and dark wallpapers have separate file pickers. Accent color appears when GNOME exposes that preference. Modern apps can follow the color scheme independently of the GTK theme. Panel layout and favorite icon overrides stay in [Panel](#panel).
+
+Use the reset arrow on a row to restore its default. **Undo** steps back through up to 50 changes in the current dashboard session. **Restore defaults** resets all writable controls after confirmation. A Shell theme change requires **Keep** within 15 seconds. Closing the confirmation also reverts the change. To use custom Shell themes, enable [User Themes](https://extensions.gnome.org/extension/19/user-themes/) in Overview. If it is missing, use the link there to install it first.
+
+### Find and install themes
+
+- **Installed** lists user and system themes. Search or filter by component, then expand a folder to see its location, inheritance and actions. One folder can provide multiple components. Apply each separately. Refresh after changing files outside OpsDeck.
+- **Install** accepts a local folder, ZIP, TAR, TAR.GZ, TAR.XZ or TAR.BZ2 archive, a direct HTTPS archive link or a GitHub repository such as `ful1e5/Bibata_Cursor`. You can also drop a local folder or archive onto Appearance.
+- **Discover** includes suggested projects and your GitHub installations. Typing filters the list locally. Choose a category and press **Search GitHub** to send your query to GitHub and see up to 20 community projects. Open the project for screenshots and compatibility notes. **Releases** lists downloads from the latest published release. **Check updates** compares recorded GitHub release tags on demand. Review the new files before replacing an installation.
+
+Only install themes from sources you trust. Choose a built Linux theme. OpsDeck never runs installer scripts. Select the variants you want, including any required base theme, then confirm. Themes are installed for your account under `$XDG_DATA_HOME` (usually `~/.local/share`) in `icons`, `themes` or `sounds`. Switch away from active themes before replacing them. Replacements save the previous folder under `opsdeck/appearance/backup-*` in the same data directory. To restore a backup, import the saved theme folder. Installation and activation are separate.
+
+**Remove** moves a personal theme folder and all of its components to Trash. Check the listed dependencies before confirming. Active components switch to a fallback and removal clears Undo history. Restore files from Trash and refresh to use them again. System themes are protected. **Package** looks up their Debian package and can show it in the APT view.
+
+### Profiles
+
+Choose **Profiles → Save current** and give the profile a unique name. Expand a profile to inspect, apply, export or remove it. **Import** adds a JSON profile without applying it. Profiles store preferences, theme names and local wallpaper paths. Install referenced themes and copy wallpaper files separately when moving a profile to another computer.
+
 ## Panel
 
 Open **Panel** and turn on **Use OpsDeck panel**. Each edit takes effect on the desktop and saves automatically. If Dash to Panel is active, disable it first.

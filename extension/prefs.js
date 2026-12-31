@@ -18,6 +18,8 @@ const MODULES = [
         subtitle: 'Search and sort all visible processes. Samples run while the CPU tab is open.'},
     {id: 'logs', title: 'Logs',
         subtitle: 'Browse the local system journal on demand with your account’s permissions.'},
+    {id: 'appearance', title: 'Appearance',
+        subtitle: 'Choose desktop themes, wallpapers and fonts. Install themes and save profiles.'},
     {id: 'panel', title: 'Panel',
         subtitle: 'Use the Panel editor in OpsDeck. Turn this off to restore the GNOME layout.'},
     {id: 'autostart', title: 'Autostart',
@@ -67,7 +69,7 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
         page.add(panel);
         panel.add(this._switch(settings, 'show-panel-counters', 'Show counters'));
         for (const m of MODULES) {
-            if (['cpu', 'apt', 'flatpak', 'logs', 'autostart', 'panel', 'kubernetes', 'network'].includes(m.id) || missingTool(m.id))
+            if (['cpu', 'apt', 'flatpak', 'logs', 'autostart', 'panel', 'appearance', 'kubernetes', 'network'].includes(m.id) || missingTool(m.id))
                 continue; // Sampled only when visible.
             const row = this._switch(settings, `show-${m.id}-counter`, m.title);
             settings.bind('show-panel-counters', row, 'sensitive', Gio.SettingsBindFlags.GET);
@@ -114,7 +116,7 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
                 this._kubernetesFolders(settings, group);
                 continue;
             }
-            if (missing || ['logs', 'autostart', 'panel', 'network'].includes(m.id))
+            if (missing || ['logs', 'autostart', 'panel', 'appearance', 'network'].includes(m.id))
                 continue;
 
             const extra = m.id === 'clipboard' ? [

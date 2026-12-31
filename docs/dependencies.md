@@ -29,6 +29,7 @@ OpsDeck checks local tools when it starts and when you open, refocus or refresh 
 | Flatpak | The `flatpak` client enables the view even with no apps installed. |
 | Clipboard | GNOME Shell clipboard APIs. Opt in under Modules. |
 | Autostart | GIO and GLib read desktop entries on demand. No additional startup process runs. |
+| Appearance | Uses GNOME settings, system Python 3 for theme discovery and installation, and Python GIO for Trash. User Themes enables Shell selection. GitHub and HTTPS downloads are on demand. Package lookup uses `dpkg-query`. |
 | Panel | GNOME Shell supplies the taskbar, favorites and window APIs. The editor uses GTK and GioUnix. |
 | Multiple monitors | The OpsDeck panel can repeat on each display. With the standard bar, OpsDeck adds secondary indicators. An optional bridge supports existing Dash to Panel installations. |
 
@@ -48,6 +49,7 @@ The helper verifies the ZIP against GitHub’s SHA-256 digest and checks the ext
 - `make test-network-window` uses Xvfb and simulated sockets, firewall commands and capture tools. It checks filtering, permission errors, private file creation and stopping without recording live traffic.
 - The SSH file tests use `ssh-keygen` in a temporary home. `make test-ssh-window` also uses Xvfb and a fake terminal to check the GTK dialogs, public clipboard, identity picker and config changes.
 - `make test-kubernetes` runs the kubeconfig tests with a temporary home and fake client. `make test-kubernetes-window` also requires `xvfb-run` and exercises confirmation dialogs and Trash in GTK.
+- `make test-appearance-window` exercises the GTK controls, profile restore and theme lifecycle with a temporary home, memory settings and Xvfb.
 - `make pack` writes the installable ZIP to `dist/`.
 - `make smoke` uses a temporary home and private D-Bus session to exercise two virtual displays. Docker, Flatpak, terminal and browser actions use test doubles.
 - `make screenshots` captures the window in a separate GNOME session with sample data.

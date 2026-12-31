@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>Appearance</title>
+  <path fill="#ad89f4" d="M16 2a14 14 0 0 0 0 28c6 0 1-6 4-8s10 2 10-7C30 8 24 2 16 2Z"/>
+  <circle cx="8" cy="15" r="3" fill="#67e6ec"/>
+  <circle cx="14" cy="9" r="3" fill="#ffda60"/>
+  <circle cx="22" cy="11" r="3" fill="#ff8676"/>
+  <circle cx="11" cy="23" r="3" fill="#4a3086"/>
+</svg>

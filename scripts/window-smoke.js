@@ -385,6 +385,18 @@ async function exercise({window, deck, hub, settings}) {
     check(hub.state.docker.details === null && calls.docker.every(id => id === 'aaaaaaaaaaaa'), 'Unscoped stats');
     console.log('SMOKE GTK Ports, SSH, containers, images and volumes passed');
 
+    const appearance = await select('appearance');
+    for (let tries = 0; tries < 40 && appearance.busy; tries++)
+        await sleep(50);
+    check(appearance._loaded && find(appearance._list, w => w.label === 'Icons'), 'Appearance did not load');
+    click(appearance.actor, 'Installed');
+    check(rows(appearance).length > 0, 'No installed themes');
+    click(appearance.actor, 'Discover');
+    check(find(appearance._list, w => w.label === 'Papirus'), 'No theme catalog');
+    click(appearance.actor, 'Profiles');
+    click(appearance.actor, 'Overview');
+    console.log('SMOKE appearance inventory, catalog and profiles');
+
     const apt = await select('apt');
     for (let i = 0; i < 80 && !hub.state.apt.data; i++)
         await sleep(200);
