@@ -28,6 +28,7 @@ import {PortsSource} from './sources/ports.js';
 import {SshSource} from './sources/ssh.js';
 import {SystemSource} from './sources/system.js';
 import {PanelCalendars} from './ui/calendar.js';
+import {Tray} from './ui/tray.js';
 import {NativePanel} from './ui/nativePanel.js';
 import {watchPanels} from './ui/panels.js';
 import {WindowLauncher} from './ui/launcher.js';
@@ -51,6 +52,7 @@ export default class OpsDeckExtension extends Extension {
         this._launcher = new WindowLauncher(this, this._hub);
         this._indicator = this._addIndicator(true);
         Main.panel.addToStatusArea(this.uuid, this._indicator);
+        this._tray = new Tray(() => this._native?.profile.edge === 'Bottom');
         this._extras = new Map();
         this._calendars = new PanelCalendars(this._settings);
         this._stopWatchingPanels = watchPanels(panels => {
@@ -167,6 +169,8 @@ export default class OpsDeckExtension extends Extension {
         this._scope.dispose();
         this._native?.destroy();
         this._native = null;
+        this._tray.destroy();
+        this._tray = null;
         this._stopWatchingPanels();
         this._calendars.destroy();
         this._calendars = null;

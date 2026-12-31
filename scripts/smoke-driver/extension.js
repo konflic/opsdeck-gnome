@@ -14,6 +14,8 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Keyboard from 'resource:///org/gnome/shell/ui/status/keyboard.js';
 
+import {checkDrag, checkSnap, checkTray} from './tray.js';
+
 const TARGET = GLib.getenv('OPSDECK_UUID');
 const SHOTS = GLib.getenv('OPSDECK_SHOTS');
 
@@ -173,6 +175,10 @@ export default class SmokeDriver extends Extension {
                 if (Math.abs(y - (monitor.y + monitor.height - 32)) > 1 || !bar.indicator.mapped)
                     throw new Error('Wrong launch position or missing indicator after sign-in');
             }
+            // With Ubuntu Dock disabled, Shell may start in the overview.
+            Main.overview.hide();
+            await sleep(600);
+            await checkTray(owner, sleep);
             await checkOverview(owner);
             owner._launcher.open();
             await waitForDashboard(owner._launcher);
@@ -198,6 +204,8 @@ export default class SmokeDriver extends Extension {
             await sleep(350);
             if (win.minimized)
                 throw new Error('Taskbar restore failed');
+            await checkSnap(win, sleep);
+            await checkDrag(win, sleep);
             Main.panel.statusArea.quickSettings.menu.open();
             await sleep(400);
             if (!Main.panel.statusArea.quickSettings.menu.isOpen)
@@ -291,6 +299,10 @@ export default class SmokeDriver extends Extension {
                 return;
             }
             check();
+            if (Main.panel.statusArea.activities?.container.visible || ext._native.profile.groups[3].length)
+                throw new Error('Retired shortcuts left on the panel or in hidden blocks');
+            Main.overview.hide();
+            await sleep(600);
             await checkOverview(ext);
             if (ext._native.profile.groups.flat().includes('language'))
                 await checkLanguages(ext, profile, apply);
@@ -419,6 +431,8 @@ export default class SmokeDriver extends Extension {
         {id: 'bbbbbbbbbbbb', name: 'stopped', image: 'example',
             state: 'exited', status: 'Exited', ports: [], published: [], running: false}];
         hub.sources.docker.fetchDetails = async kind => {
+            if (kind === 'volumes')
+                await sleep(900);
             if (kind === 'images')
                 return [{name: 'sample:latest', id: 'sha256:' + '1'.repeat(64), shortId: '111111111111', digest: '', ref: 'sample:latest', size: '20MB'}];
             if (kind === 'volumes')

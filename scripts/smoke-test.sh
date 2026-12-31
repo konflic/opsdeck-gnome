@@ -101,8 +101,8 @@ dbus-run-session -- bash -euo pipefail -c '
         gsettings --schemadir "$XDG_DATA_HOME/gnome-shell/extensions/$OPSDECK_UUID/schemas" set org.gnome.shell.extensions.opsdeck panel-profile "$PANEL_BOOT"
         gsettings --schemadir "$XDG_DATA_HOME/gnome-shell/extensions/$OPSDECK_UUID/schemas" set org.gnome.shell.extensions.opsdeck show-panel-counters false
     fi
-    if [[ -n "${PANEL_ONLY:-}" ]]; then
-        gsettings set org.gnome.shell disabled-extensions "[\"ubuntu-dock@ubuntu.com\"]"
+    if [[ -n "${PANEL_ONLY:-}" || -n "${PANEL_BOOT:-}" ]]; then
+        gsettings set org.gnome.shell disabled-extensions "[\"ubuntu-dock@ubuntu.com\",\"ding@rastersoft.com\",\"tiling-assistant@ubuntu.com\",\"ubuntu-appindicators@ubuntu.com\"]"
     fi
     if [[ -n "$DASH_UUID" ]]; then
         gsettings set org.gnome.shell enabled-extensions "[\"$DASH_UUID\", \"$OPSDECK_UUID\", \"$DRIVER\"]"

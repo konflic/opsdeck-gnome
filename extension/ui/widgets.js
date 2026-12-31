@@ -62,7 +62,9 @@ export function usageBar(pct, level) {
 
 export function emptyState({iconName, title, hint, actionLabel, onAction, variant = ''}) {
     const box = vbox({hexpand: true, margin_top: 40, spacing: 12});
-    box.append(new Gtk.Image({icon_name: iconName, pixel_size: 38}));
+    box.append(iconName
+        ? new Gtk.Image({icon_name: iconName, pixel_size: 38})
+        : new Gtk.Spinner({spinning: true, halign: Gtk.Align.CENTER, width_request: 38, height_request: 38}));
     box.append(label(title, 'title-3', {xalign: 0.5, wrap: true, ellipsize: Pango.EllipsizeMode.NONE}));
     if (hint)
         box.append(label(hint, variant === 'error' ? 'error' : 'dim-label', {xalign: 0.5, wrap: true,

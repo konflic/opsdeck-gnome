@@ -77,11 +77,23 @@ test('keyboard language follows the old status block and saves independent moves
     for (const zone of [0, 1, 2, 3]) {
         const moved = moveBlock(saved, 'language', zone, 1);
         const raw = serializeProfile(moved);
-        eq(JSON.parse(raw).groups, old.groups);
+        eq(JSON.parse(raw).groups, moved.groups);
+        const legacy = serializeProfile(moved, true);
+        eq(JSON.parse(legacy).groups, old.groups);
+        eq(load(legacy).groups, moved.groups);
         eq(load(raw).groups, moved.groups);
     }
     const hidden = {...old, groups: [['deck', 'clock'], ['apps'], ['system'], ['tray', 'grid', 'overview', 'desktop']]};
     eq(load(JSON.stringify(hidden)).groups[3][1], 'language');
+});
+
+test('retired shortcuts disappear from visible and hidden groups without shifting the keyboard', () => {
+    const old = {...defaults(), groups: [['overview', 'clock', 'desktop'], ['apps'], ['deck', 'tray', 'system'], ['grid']],
+        languagePosition: [0, 2]};
+    const p = readProfile({get_string: () => JSON.stringify(old), get_boolean: () => false});
+    eq(p.groups, [['clock', 'language'], ['apps'], ['deck', 'tray', 'system'], []]);
+    eq(defaults().groups[3], []);
+    eq(JSON.parse(serializeProfile(p)).groups, p.groups);
 });
 
 test('panel refuses missing or repeated blocks, hidden controls and invalid styles', () => {

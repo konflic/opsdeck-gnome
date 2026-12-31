@@ -20,14 +20,6 @@ function position(actor, box, index) {
     }
 }
 
-function showDesktop() {
-    const list = global.display.get_tab_list(Meta.TabList.NORMAL, global.workspace_manager.get_active_workspace());
-    for (const w of list) {
-        if (w.can_minimize())
-            w.minimize();
-    }
-}
-
 function shortcut(icon, title, action) {
     const button = new St.Button({child: new St.Icon({icon_name: icon, style_class: 'system-status-icon'}),
         accessible_name: title, style_class: 'panel-button', can_focus: true});
@@ -106,7 +98,7 @@ export class NativePanel {
     add(monitor, indicator, primary) {
         const p = this.profile;
         const area = Main.panel.statusArea;
-        const blocks = {deck: [indicator.container], tray: [], language: [], overview: [], grid: [], desktop: [], apps: []};
+        const blocks = {deck: [indicator.container], tray: [], language: [], apps: []};
         const bar = {monitor, primary, indicator};
         this._bars.push(bar);
         if (primary) {
@@ -131,9 +123,13 @@ export class NativePanel {
             blocks.system = [area.quickSettings.container];
             if (area.keyboard)
                 blocks.language.push(area.keyboard.container);
-            if (area.activities)
-                blocks.overview.push(area.activities.container);
             const known = Object.values(blocks).flat();
+            if (area.activities) {
+                const activities = area.activities.container;
+                this._remember(activities);
+                activities.hide();
+                known.push(activities);
+            }
             blocks.tray = bar.boxes.flatMap(box => box.get_children()).filter(a => !known.includes(a));
             for (const actor of Object.values(blocks).flat())
                 this._remember(actor);
@@ -154,16 +150,11 @@ export class NativePanel {
                 blocks.language.push(bar.language);
             }
             blocks.system = [this._own(shortcut('emblem-system-symbolic', 'Quick Settings', () => area.quickSettings.menu.toggle()))];
-            blocks.overview.push(this._own(shortcut('view-grid-symbolic', 'Activities', () => Main.overview.toggle())));
         }
         if (!p.groups[3].includes('apps')) {
             bar.tasks = new Taskbar(p, this._scope, monitor);
             blocks.apps.push(bar.tasks.actor);
         }
-        if (!p.groups[3].includes('grid'))
-            blocks.grid.push(this._own(shortcut('view-app-grid-symbolic', 'Show applications', () => Main.overview.showApps())));
-        if (!p.groups[3].includes('desktop'))
-            blocks.desktop.push(this._own(shortcut('user-desktop-symbolic', 'Show desktop', showDesktop)));
         for (const [zone, group] of p.groups.entries()) {
             let index = 0;
             for (const key of group) {

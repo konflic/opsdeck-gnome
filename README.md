@@ -11,6 +11,16 @@ Monitor your system, follow live logs, and manage containers and packages from t
   <img src="docs/screenshots/system.png" alt="OpsDeck showing CPU and network activity, memory, GPU usage and three disk tiles">
 </picture>
 
+## What’s new in [1.10.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.10.0)
+
+OpsDeck now displays [AppIndicators](docs/guide.md#status-area) on the primary panel. Click an icon to activate the app or right-click for its menu. Move the group using **Panel → Layout → Status icons**.
+
+The panel editor now omits Show desktop, Activities and Show apps. Existing layouts keep the order of the remaining blocks. **Super** and **Super+A** still open the overview and app grid.
+
+An animated loading indicator now shows when OpsDeck is waiting for data. Sidebar updates touch only the module that changed.
+
+If you use Ubuntu AppIndicators, disable it and sign out and back in to switch to OpsDeck’s tray. You can keep using GNOME’s native edge snapping and **Super+Arrow** shortcuts.
+
 ## What’s new in [1.9.1](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.9.1)
 
 With the OpsDeck panel enabled, Activities, search and the [app grid](docs/screenshots/overview.png) show a single taskbar. Your panel keeps its styling when you return to the desktop. Turn off **Use OpsDeck panel** to restore GNOME’s dock.
@@ -41,7 +51,7 @@ System detects USB drives as you plug them in. CPU and APT keep your place durin
 
 ## Install
 
-[Download the 1.9.1 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.9.1.zip), extract it, and run this in the extracted folder.
+[Download the 1.10.0 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.10.0.zip), extract it, and run this in the extracted folder.
 
 ```sh
 sh install.sh

@@ -119,6 +119,12 @@ OpsDeck reads [XDG autostart entries](https://specifications.freedesktop.org/aut
 
 ## Status area
 
+OpsDeck displays AppIndicators on the primary panel using the StatusNotifierItem and DBusMenu protocols. Move **Status icons** in the panel editor to reposition the group. Click an icon to activate the app, right-click for its menu, or middle-click for a secondary action when supported. Some apps open a menu on any click. Passive items stay hidden.
+
+If another tray host is already running, OpsDeck waits for it to release the watcher. To use the built-in tray on Ubuntu, disable Ubuntu AppIndicators and sign out and back in after installing OpsDeck. Apps that only provide legacy XEmbed icons are unsupported.
+
+Window snapping uses GNOME’s native edge tiling. With Tiling Assistant disabled, drag a window to a side or use **Super+Left/Right**. **Super+Up** maximizes and **Super+Down** restores.
+
 In **Settings → General → Status Area**, turn on **Custom horizontal spacing** to set 0–12 pixels of padding on each side of status buttons. Disable the standalone Status Area Horizontal Spacing extension when using this option. Turning the option off restores theme defaults.
 
 ## Clipboard

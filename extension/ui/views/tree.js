@@ -72,11 +72,14 @@ export class TreeView extends SourceView {
     // Polls replace the snapshot but keep the loaded range. Scrolling only
     // appends the next batch, leaving existing widgets and focus intact.
     showRows(data, rows) {
-        const live = new Set(data.map(p => p.key));
-        for (const set of [this._expanded, this._collapsed.exceptions, this._searchFolds.exceptions]) {
-            for (const key of set) {
-                if (!live.has(key))
-                    set.delete(key);
+        const tracked = [this._expanded, this._collapsed.exceptions, this._searchFolds.exceptions];
+        if (tracked.some(set => set.size)) {
+            const live = new Set(data.map(p => p.key));
+            for (const set of tracked) {
+                for (const key of set) {
+                    if (!live.has(key))
+                        set.delete(key);
+                }
             }
         }
         this._rows = rows;

@@ -61,7 +61,7 @@ export class DockerView extends SourceView {
         this._count.label = '';
         if (detailKind && !details) {
             list.append(emptyState({
-                iconName: detailError ? 'opsdeck-error' : 'opsdeck-loading',
+                iconName: detailError ? 'opsdeck-error' : null,
                 title: detailError?.message ?? `Loading ${key}…`,
                 hint: detailError?.hint,
             }));

@@ -40,6 +40,8 @@ async function exercise({window, deck, hub, settings}) {
     if (deck._active === 'panel' && GLib.getenv('PANEL_ONLY')) {
         const panel = deck._views.panel;
         check(panel._status?.active && panel._enabled.active && !panel._undo.sensitive, 'Missing live panel');
+        check(!find(panel._list, w => ['Hidden blocks', '+ Show desktop', '+ Activities', '+ Show apps'].includes(w.label)),
+            'Retired shortcuts still present in layout');
         const control = name => {
             const row = children(panel._list).find(line => children(line).some(w => w instanceof Gtk.Label && w.label === name));
             check(row, `Missing setting ${name}`);
@@ -313,6 +315,13 @@ async function exercise({window, deck, hub, settings}) {
     for (const [section, title] of [['images', 'sample:latest'], ['volumes', 'demo_data']]) {
         docker._buttons[section].emit('clicked');
         await sleep(300);
+        if (section === 'volumes') {
+            const spinner = find(docker._list, w => w instanceof Gtk.Spinner);
+            check(spinner?.spinning && spinner.get_mapped(), 'Missing live loading spinner');
+            await sleep(850);
+            check(!find(docker._list, w => w instanceof Gtk.Spinner), 'Loading spinner remained after data arrived');
+            console.log('SMOKE GTK spinner appeared during delayed Docker load and cleared on completion');
+        }
         expand(docker);
         check(find(docker._list, w => w instanceof Gtk.Label && w.label === title), `Missing ${section}`);
         if (section === 'images') {

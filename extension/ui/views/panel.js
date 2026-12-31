@@ -9,8 +9,7 @@ import {BLOCKS, defaults, moveBlock, readProfile, REQUIRED, serializeProfile, va
 import {button, clear, hbox, label, vbox} from '../widgets.js';
 import {SourceView} from './base.js';
 
-const ICONS = {clock: 'logs', apps: 'modules', deck: 'compact', tray: 'ports', language: 'language', system: 'settings',
-    grid: 'flatpak', overview: 'system', desktop: 'panel'};
+const ICONS = {clock: 'logs', apps: 'modules', deck: 'compact', tray: 'ports', language: 'language', system: 'settings'};
 
 function selector(options, index, changed) {
     const menu = new Gtk.DropDown({model: Gtk.StringList.new(options), selected: index});
@@ -87,7 +86,7 @@ export class PanelView extends SourceView {
             padding: this._settings.get_int('status-padding'),
             counters: this._settings.get_boolean('show-panel-counters'),
         };
-        const next = {raw: serializeProfile(p), counters: p.deck === 'Counters',
+        const next = {raw: serializeProfile(p, !this._status.layoutVersion), counters: p.deck === 'Counters',
             padding: this._settings.get_boolean('custom-status-spacing') ? p.padding : previous.padding};
         if (next.raw === previous.raw && next.padding === previous.padding && next.counters === previous.counters)
             return;
@@ -256,14 +255,10 @@ export class PanelView extends SourceView {
     }
 
     _layout() {
-        const hidden = hbox();
-        for (const [zone, group] of this._profile.groups.entries()) {
+        const hidden = this._profile.groups[3];
+        for (const [zone, group] of this._profile.groups.slice(0, 3).entries()) {
             for (const [i, key] of group.entries()) {
                 const name = BLOCKS[key];
-                if (zone === 3) {
-                    hidden.append(button({label: '+ ' + name, onClick: () => this._move(key, ['grid', 'overview'].includes(key) ? 0 : 2)}));
-                    continue;
-                }
                 const row = hbox({css_classes: ['opsdeck-row', 'panel-setting']});
                 row.append(label('⠿', 'opsdeck-meta'));
                 row.append(new Gtk.Image({icon_name: 'opsdeck-' + ICONS[key], pixel_size: 20}));
@@ -299,14 +294,11 @@ export class PanelView extends SourceView {
                 this._list.append(row);
             }
         }
-        if (hidden.get_first_child()) {
+        if (hidden.length) {
             this._list.append(label('Hidden blocks', 'opsdeck-meta'));
             const wrap = new Gtk.FlowBox({selection_mode: Gtk.SelectionMode.NONE, min_children_per_line: 1});
-            while (hidden.get_first_child()) {
-                const child = hidden.get_first_child();
-                hidden.remove(child);
-                wrap.append(child);
-            }
+            for (const key of hidden)
+                wrap.append(button({label: '+ ' + BLOCKS[key], onClick: () => this._move(key, 2)}));
             this._list.append(wrap);
         }
     }

@@ -105,7 +105,7 @@ export class WindowLauncher {
 
     panelStatus() {
         const ext = this._extension;
-        this._pipe?.send({type: 'panel', active: Boolean(ext._native), language: true,
+        this._pipe?.send({type: 'panel', layoutVersion: 2, active: Boolean(ext._native), language: true,
             blocked: Boolean(global.dashToPanel), error: ext._panelError});
     }
 

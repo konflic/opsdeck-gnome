@@ -143,7 +143,7 @@ export class SourceView {
                     variant: 'error',
                 }));
             } else {
-                this._list.append(emptyState({iconName: 'opsdeck-loading', title: 'Loading…'}));
+                this._list.append(emptyState({title: 'Loading…'}));
             }
             return;
         }

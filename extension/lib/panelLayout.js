@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 
 export const BLOCKS = {clock: 'Clock & calendar', apps: 'Taskbar', deck: 'OpsDeck', tray: 'Status icons',
-    language: 'Keyboard language', system: 'Quick Settings', grid: 'Show apps', overview: 'Activities', desktop: 'Show desktop'};
+    language: 'Keyboard language', system: 'Quick Settings'};
 export const ZONES = ['Left', 'Center', 'Right', 'Hidden'];
 export const REQUIRED = ['deck', 'system'];
 
 export function defaults() {
-    return {enabled: false, groups: [['clock'], ['apps'], ['deck', 'tray', 'language', 'system'], ['grid', 'overview', 'desktop']],
+    return {enabled: false, groups: [['clock'], ['apps'], ['deck', 'tray', 'language', 'system'], []],
         edge: 'Bottom', height: 32, size: 22, padding: 3, idle: 0, active: 80, background: '#151219',
         icons: 'Full color', deck: 'Compact', marker: 'Dash', secondary: true, previews: true, overrides: {}};
 }
@@ -48,12 +48,17 @@ export function validateProfile(data) {
     return p;
 }
 
-// The previous Shell accepts exactly eight blocks. Keep its layout readable
-// while an updated dashboard runs in the same login session.
-export function serializeProfile(profile) {
+const RETIRED = ['grid', 'overview', 'desktop'];
+
+export function serializeProfile(profile, legacyShell = false) {
+    if (!legacyShell)
+        return JSON.stringify(profile);
+    // An older Shell stays in memory until sign-out. It requires the obsolete
+    // IDs in its wire format, so keep them invisible for that session only.
     const zone = profile.groups.findIndex(group => group.includes('language'));
     const index = profile.groups[zone].indexOf('language');
     const groups = profile.groups.map(group => group.filter(key => key !== 'language'));
+    groups[3].push(...RETIRED);
     return JSON.stringify({...profile, groups, languagePosition: [zone, index]});
 }
 
@@ -71,6 +76,8 @@ function loadProfile(raw) {
             throw new Error('Invalid keyboard language position');
         groups[zone].splice(index, 0, 'language');
     }
+    // Interpret the saved keyboard index before removing old shortcuts.
+    data.groups = groups.map(group => group.filter(key => !RETIRED.includes(key)));
     return validateProfile(data);
 }
 

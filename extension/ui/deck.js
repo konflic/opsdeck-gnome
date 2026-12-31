@@ -113,13 +113,18 @@ export class Deck {
         this._syncNav();
     }
 
-    suspend() {
-        this._suspended = true;
+    _leaveView() {
+        this._navButtons[this._active]?.actor.remove_css_class('selected');
         this._views[this._active]?.cancelDetails();
         if (this._active === 'clipboard') {
             this._views.clipboard.hideHistory();
             this._hub.state.clipboard.data = null;
         }
+    }
+
+    suspend() {
+        this._suspended = true;
+        this._leaveView();
         this._active = null;
         this._hub.setVisible(null);
     }
@@ -129,10 +134,10 @@ export class Deck {
         this._syncNav();
     }
 
-    _syncNav() {
+    _syncNav(changed = null) {
         if (this._suspended)
             return;
-        for (const id of MODULE_IDS) {
+        for (const id of changed ? [changed] : MODULE_IDS) {
             const {actor, badge} = this._navButtons[id];
             const {enabled, badge: count} = this._hub.state[id];
             actor.visible = enabled;
@@ -143,14 +148,9 @@ export class Deck {
         const id = enabled(this._wanted) ? this._wanted : MODULE_IDS.find(enabled) ?? this._wanted;
         if (id === this._active)
             return;
-        this._views[this._active]?.cancelDetails();
-        if (this._active === 'clipboard') {
-            this._views.clipboard.hideHistory();
-            this._hub.state.clipboard.data = null;
-        }
+        this._leaveView();
         this._active = id;
-        for (const [key, {actor}] of Object.entries(this._navButtons))
-            actor[key === id ? 'add_css_class' : 'remove_css_class']('selected');
+        this._navButtons[id].actor.add_css_class('selected');
         this._refresh.visible = id !== 'clipboard' && id !== 'apt' && id !== 'panel';
         this._heading.title = MODULES[id][1];
         this._stack.visible_child_name = id;
@@ -160,8 +160,9 @@ export class Deck {
     }
 
     update(id) {
-        this._syncNav();
-        if (id === this._active || (id === 'docker' && this._active === 'ports'))
+        const previous = this._active;
+        this._syncNav(id);
+        if (previous === this._active && (id === this._active || (id === 'docker' && this._active === 'ports')))
             this._renderActive();
     }
 
