@@ -15,6 +15,7 @@ function check(value, message) {
 const home = GLib.get_home_dir();
 check(home === GLib.getenv('OPSDECK_KUBE_TEST') && GLib.find_program_in_path('kubectl') === home + '/kubectl' &&
     GLib.find_program_in_path('xdg-terminal-exec') === home + '/xdg-terminal-exec' &&
+    GLib.find_program_in_path('gio') === home + '/gio' &&
     GLib.get_user_data_dir() === home + '/data', 'Run with make test-kubernetes');
 const settings = new Gio.Settings({schema_id: 'org.gnome.shell.extensions.opsdeck'});
 const scope = new Scope();
@@ -134,7 +135,7 @@ async function exerciseWindow() {
     let launch;
     const view = new KubernetesView({hub, scope, window, scrollTop() {}, toast: msg => messages.push(msg),
         isBusy: () => false, runAction: (_id, _key, fn, options) => {
-            check(!options.refresh, 'Terminal should leave the tab in place');
+            check(!options.refresh, 'Opening a window should leave the tab in place');
             launch = fn();
         }});
     const scroll = new Gtk.ScrolledWindow({child: view.actor});
@@ -166,7 +167,11 @@ async function exerciseWindow() {
         const terminal = 'utilities-terminal-symbolic';
         view._entry.text = 'Unreachable';
         check(!find(view.actor, terminal), 'Terminal icon on an unreachable row');
+        click('opsdeck-files');
+        check((await launch).ok && read(home + '/folder') === Gio.File.new_for_path(dir).get_uri(),
+            'Folder action must open the containing directory, including spaces in its name');
         view._entry.text = 'Reachable';
+        check(find(view.actor, 'opsdeck-files'), 'Missing folder icon on a reachable row');
         click(terminal);
         check((await launch).ok && read(home + '/exported') === dir + '/three.yaml', 'Terminal used the wrong file');
         click('Remove file…');
@@ -181,6 +186,7 @@ async function exerciseWindow() {
         await wait(() => file('one.yaml') !== original && !source.busy, 'Retry');
         view.render();
         check(!row('one.yaml').status && !source.eligible(file('one.yaml')), 'Unknown status must stay out of bulk cleanup');
+        check(find(view._widgets.get(row('one.yaml')), 'opsdeck-files'), 'Missing folder icon on an unverified row');
         click('Remove file…');
         check(view._dialog.default_response === 'cancel', 'Destructive default');
         view._dialog.response('cancel');
@@ -207,6 +213,9 @@ async function exerciseWindow() {
         view._entry.text = '';
         settings.set_strv('kubernetes-folders', [kube]);
         await wait(() => find(view.actor, 'DNS lookup failed') && !view._clean.sensitive, 'Default file in bulk cleanup');
+        click('opsdeck-files');
+        check((await launch).ok && read(home + '/folder') === Gio.File.new_for_path(kube).get_uri(),
+            'Folder action used the previous watched directory');
         click('Remove file…');
         check(view._dialog.heading.includes('default kubeconfig'), 'Default file warning missing');
         view._dialog.response('trash');

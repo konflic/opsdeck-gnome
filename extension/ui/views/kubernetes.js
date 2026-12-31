@@ -5,6 +5,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 import Pango from 'gi://Pango';
 
 import {matchesQuery} from '../../lib/format.js';
+import {openUri} from '../../lib/subprocess.js';
 import {banner, button, chip, clear, emptyState, hbox, label, vbox} from '../widgets.js';
 import {SourceView} from './base.js';
 
@@ -118,6 +119,11 @@ export class KubernetesView extends SourceView {
         }
 
         const controls = hbox({spacing: 0, margin_end: 6});
+        controls.append(this.actionButton({
+            key: `kubernetes:folder:${file.path}`, iconName: 'opsdeck-files', opensWindow: true,
+            accessibleName: `Open folder\n${file.dir.get_path()}`,
+            run: () => openUri(file.dir.get_uri()),
+        }));
         if (row?.status === 'Reachable') {
             const current = file.rows.find(context => context.current);
             controls.append(this.actionButton({

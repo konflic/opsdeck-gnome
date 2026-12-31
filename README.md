@@ -11,6 +11,10 @@ Monitor your system, follow live logs, and manage containers and packages from t
   <img src="docs/screenshots/system.png" alt="OpsDeck showing CPU and network activity, memory, GPU usage and three disk tiles">
 </picture>
 
+## What’s new in [1.14.5](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.14.5)
+
+In [Kubernetes](docs/guide.md#kubernetes), click the folder icon on any row to open the kubeconfig’s folder in your file manager. Hover over the icon to see the full folder path.
+
 ## What’s new in [1.14.4](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.14.4)
 
 In [Kubernetes](docs/guide.md#kubernetes), use the trash icon on any row to review and remove the entire kubeconfig file, even when the cluster is reachable or its status is unknown. **Clean unreachable** still skips your default kubeconfig and requires every context in a file to be unreachable.
@@ -97,7 +101,7 @@ System detects USB drives as you plug them in. CPU and APT keep your place durin
 
 ## Install
 
-[Download the 1.14.4 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.14.4.zip), extract it, and run this in the extracted folder.
+[Download the 1.14.5 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.14.5.zip), extract it, and run this in the extracted folder.
 
 ```sh
 sh install.sh

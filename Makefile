@@ -86,6 +86,8 @@ test-kubernetes test-kubernetes-window:
 	glib-compile-schemas --targetdir="$$d" extension/schemas; \
 	install -m 755 tests/fixtures/kubectl "$$d/kubectl"; \
 	install -m 755 tests/fixtures/kube-terminal "$$d/xdg-terminal-exec"; \
+	printf '#!/bin/sh\n[ "$$1" = open ] && [ "$$#" = 2 ] || exit 1\necho "$$2" > "$$HOME/folder"\n' > "$$d/gio"; \
+	chmod +x "$$d/gio"; \
 	SHELL=/bin/bash KUBECONFIG="$$d/original" \
 	HOME="$$d" OPSDECK_KUBE_TEST="$$d" PATH="$$d:$$PATH" XDG_DATA_HOME="$$d/data" \
 	XDG_CACHE_HOME="$$d/cache" XDG_RUNTIME_DIR="$$d" GSETTINGS_SCHEMA_DIR="$$d" GSETTINGS_BACKEND=memory \

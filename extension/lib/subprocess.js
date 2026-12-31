@@ -179,7 +179,8 @@ export async function openUri(uri) {
         await proc.wait_async(null);
         return proc.get_successful()
             ? actionResult(true, `Opened ${uri}`)
-            : actionResult(false, `Could not open ${uri} in the default browser`);
+            : actionResult(false, uri.startsWith('file:') ? 'Could not open the folder in the file manager.' :
+                `Could not open ${uri} in the default browser`);
     } catch (e) {
         return actionResult(false, `Could not open ${uri}: ${e.message}`);
     }
