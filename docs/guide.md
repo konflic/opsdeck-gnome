@@ -99,7 +99,9 @@ The OpsDeck panel replaces GNOME’s dock in Activities, search and the app grid
 
 Click **Undo** to step back through up to 50 changes in the current window. Changing panel preferences elsewhere clears the undo history. To restore the standard GNOME bar and dock, switch off **Use OpsDeck panel**. Turn it back on to reuse your layout.
 
-The taskbar shows GNOME favorites and running apps. Click to launch, cycle through windows or minimize the group. Middle-click opens a new window when supported. Right-click to select a window or pin an app. Other displays share the layout and app list. Their clock and Quick Settings buttons open the primary display’s menus.
+OpsDeck stays first on the taskbar, even when the dashboard is closed. Click its icon on any display to open the dashboard there. This leaves your GNOME favorites unchanged.
+
+The rest of the taskbar shows GNOME favorites and running apps. Click to launch, cycle through windows or minimize the group. Middle-click opens a new window when supported. Right-click to select a window or pin an app. Other displays share the layout and app list. Their clock and Quick Settings buttons open the primary display’s menus.
 
 ![Panel editor with live controls and Undo](screenshots/editor.png)
 

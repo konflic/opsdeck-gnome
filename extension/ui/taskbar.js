@@ -1,23 +1,42 @@
 // SPDX-License-Identifier: MIT
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
+const APP_ID = 'io.github.konflic.OpsDeck';
+
+// A ZIP-only install lacks the desktop entry and icon theme installed by install.sh.
+function bundledDashboard() {
+    const file = Gio.File.new_for_uri(import.meta.url).get_parent().get_parent()
+        .resolve_relative_path('icons/opsdeck-compact.svg');
+    return {
+        get_id: () => APP_ID + '.desktop',
+        get_name: () => 'OpsDeck',
+        get_app_info: () => null,
+        create_icon_texture: size => new St.Icon({gicon: new Gio.FileIcon({file}), icon_size: size}),
+        get_windows: () => global.get_window_actors().map(actor => actor.meta_window)
+            .filter(win => win?.get_gtk_application_id() === APP_ID),
+    };
+}
+
 function windows(app) {
     return app.get_windows().filter(w => !w.skip_taskbar).sort((a, b) => a.get_stable_sequence() - b.get_stable_sequence());
 }
 
 export class Taskbar {
-    constructor(profile, scope, monitor) {
+    constructor(profile, scope, monitor, launcher) {
         this.actor = new St.BoxLayout({style_class: 'opsdeck-taskbar'});
         this._profile = profile;
         this._scope = scope;
         this._monitor = monitor;
+        this._launcher = launcher;
         this._favorites = AppFavorites.getAppFavorites();
         this._apps = Shell.AppSystem.get_default();
+        this._dashboard = this._apps.lookup_app(APP_ID + '.desktop') ?? bundledDashboard();
         this._theme = new St.IconTheme();
         this._manager = new PopupMenu.PopupMenuManager(Main.panel);
         this._signals = [];
@@ -37,6 +56,10 @@ export class Taskbar {
 
     _activate(app) {
         const list = windows(app);
+        if (app === this._dashboard && !list.includes(this._launcher.window)) {
+            this._launcher.open(null, this._monitor.index);
+            return;
+        }
         if (!list.length)
             app.activate();
         else {
@@ -64,6 +87,11 @@ export class Taskbar {
             }
             for (const win of windows(app))
                 menu.addAction(win.get_title() || app.get_name(), () => Main.activateWindow(win));
+            if (app === this._dashboard) {
+                if (!this._launcher.window)
+                    menu.addAction('Open OpsDeck', () => this._activate(app));
+                continue;
+            }
             if (app.can_open_new_window())
                 menu.addAction('New window', () => app.open_new_window(-1));
             const id = app.get_id();
@@ -136,7 +164,7 @@ export class Taskbar {
             this._clearTooltip();
             if (n === 3)
                 this._menu(button, [app]);
-            else if (n === 2 && app.can_open_new_window())
+            else if (n === 2 && app !== this._dashboard && app.can_open_new_window())
                 app.open_new_window(-1);
             else
                 this._activate(app);
@@ -155,8 +183,11 @@ export class Taskbar {
     }
 
     sync() {
-        const apps = [...new Set([...this._favorites.getFavorites(), ...this._apps.get_running().filter(a => windows(a).length)])];
-        const max = this.capacity ?? 24;
+        const running = this._apps.get_running().filter(app =>
+            windows(app).some(win => win.get_gtk_application_id() !== APP_ID));
+        const apps = [...new Set([this._dashboard, ...this._favorites.getFavorites(), ...running])];
+        // Reserve room for both the dashboard and the overflow menu.
+        const max = Math.max(2, this.capacity ?? 24);
         const signature = JSON.stringify([max, apps.map(a => a.get_id())]);
         if (this._signature !== signature) {
             this._signature = signature;

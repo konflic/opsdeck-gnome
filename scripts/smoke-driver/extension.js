@@ -36,6 +36,13 @@ async function waitForDashboard(launcher) {
     await sleep(150);
 }
 
+function dashboardTask(bar, running) {
+    const matches = bar.tasks._buttons.filter(b => b.app.get_id() === 'io.github.konflic.OpsDeck.desktop');
+    if (matches.length !== 1 || !matches[0].btn.mapped || matches[0].btn._marker.visible !== running)
+        throw new Error(`Expected one visible OpsDeck task on display ${bar.monitor.index} (running=${running})`);
+    return matches[0];
+}
+
 function screenshot(name) {
     if (!SHOTS)
         return Promise.resolve();
@@ -180,11 +187,9 @@ export default class SmokeDriver extends Extension {
             await sleep(600);
             await checkTray(owner, sleep);
             await checkOverview(owner);
-            owner._launcher.open();
+            dashboardTask(owner._native._bars[0], false).btn.emit('clicked', 1);
             await waitForDashboard(owner._launcher);
-            const task = owner._native._bars[0].tasks._buttons.find(b => b.app.get_id() === 'io.github.konflic.OpsDeck.desktop');
-            if (!task || !task.btn._marker.visible)
-                throw new Error('Missing running application or marker');
+            const task = dashboardTask(owner._native._bars[0], true);
             const win = owner._launcher.window;
             if (!win)
                 throw new Error('Dashboard window missing after sign-in');
@@ -299,6 +304,8 @@ export default class SmokeDriver extends Extension {
                 return;
             }
             check();
+            for (const bar of ext._native._bars)
+                dashboardTask(bar, false);
             if (Main.panel.statusArea.activities?.container.visible || ext._native.profile.groups[3].length)
                 throw new Error('Retired shortcuts left on the panel or in hidden blocks');
             Main.overview.hide();
@@ -307,15 +314,13 @@ export default class SmokeDriver extends Extension {
             if (ext._native.profile.groups.flat().includes('language'))
                 await checkLanguages(ext, profile, apply);
             settings.set_string('last-tab', 'system');
-            launcher.open();
+            dashboardTask(ext._native._bars[1], false).btn.emit('clicked', 1);
             await waitForDashboard(launcher);
             const tasks = ext._native._bars[0].tasks;
-            if (!tasks._buttons.length)
-                throw new Error('No running applications');
+            if (launcher.window?.get_monitor() !== ext._native._bars[1].monitor.index)
+                throw new Error('Taskbar did not launch OpsDeck on the selected monitor');
             await screenshot('native');
-            const app = tasks._buttons.find(b => b.app.get_id() === 'io.github.konflic.OpsDeck.desktop');
-            if (!app)
-                throw new Error('Running OpsDeck app missing from panel');
+            const app = dashboardTask(ext._native._bars[0], true);
             app.btn.emit('clicked', 3);
             await sleep(250);
             if (!tasks._popup?.isOpen)
@@ -360,7 +365,13 @@ export default class SmokeDriver extends Extension {
             settings.set_boolean('custom-status-spacing', true);
             settings.set_int('status-padding', 3);
             settings.set_string('last-tab', 'panel');
-            launcher.open();
+            const closed = ext._native._bars[0];
+            dashboardTask(closed, false).btn.emit('clicked', 3);
+            await sleep(250);
+            const menu = closed.tasks._popup;
+            if (!menu?.isOpen || menu.numMenuItems !== 1)
+                throw new Error('Expected only the dashboard launch action when OpsDeck is closed');
+            menu._getMenuItems()[0].activate(null);
             const edited = GLib.build_filenamev([GLib.get_home_dir(), 'live-panel']);
             for (let i = 0; i < 80 && !GLib.file_test(edited, GLib.FileTest.EXISTS); i++)
                 await sleep(150);

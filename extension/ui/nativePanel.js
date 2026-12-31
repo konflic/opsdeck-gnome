@@ -152,7 +152,7 @@ export class NativePanel {
             blocks.system = [this._own(shortcut('emblem-system-symbolic', 'Quick Settings', () => area.quickSettings.menu.toggle()))];
         }
         if (!p.groups[3].includes('apps')) {
-            bar.tasks = new Taskbar(p, this._scope, monitor);
+            bar.tasks = new Taskbar(p, this._scope, monitor, indicator.launcher);
             blocks.apps.push(bar.tasks.actor);
         }
         for (const [zone, group] of p.groups.entries()) {
