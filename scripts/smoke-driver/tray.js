@@ -76,6 +76,25 @@ export async function checkTray(owner, sleep) {
         const view = watcher._items.get(key)?.view;
         if (!view?.button.mapped || !view._icon.gicon || !view._icon.gicon.width)
             throw new Error('Tray pixel icon missing');
+        // A changed theme value alone doesn't guarantee Shell resized the buttons.
+        const settings = owner._settings;
+        const buttons = [view.button, owner._indicator];
+        const original = buttons.map(button => button.width);
+        settings.set_int('status-padding', 0);
+        settings.set_boolean('custom-status-spacing', true);
+        await sleep(350);
+        const narrow = buttons.map(button => button.width);
+        settings.set_int('status-padding', 12);
+        await sleep(350);
+        for (const [i, button] of buttons.entries()) {
+            if (button.width !== narrow[i] + 24)
+                throw new Error(`Expected 12px per side on ${button}: ${narrow[i]} -> ${button.width}`);
+        }
+        settings.set_boolean('custom-status-spacing', false);
+        await sleep(350);
+        if (buttons.some((button, i) => button.width !== original[i]))
+            throw new Error('Status padding did not revert to panel profile');
+        console.log('SMOKE Tray and OpsDeck button widths followed live padding and reverted');
         view.button.emit('clicked', 1);
         await sleep(120);
         if (!activated)

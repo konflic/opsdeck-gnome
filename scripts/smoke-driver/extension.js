@@ -239,7 +239,7 @@ export default class SmokeDriver extends Extension {
         settings.set_boolean('week-starts-on-monday', true);
         checkCalendar(1);
         console.log(`SMOKE calendar Monday, native day ${defaultDay}, Monday passed`);
-        const padding = () => indicator().get_theme_node().get_length('-natural-hpadding');
+        const padding = () => (indicator().width - indicator().get_first_child().width) / 2;
         const original = padding();
         settings.set_int('status-padding', 3);
         settings.set_boolean('custom-status-spacing', true);

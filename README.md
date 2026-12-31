@@ -11,6 +11,10 @@ Monitor your system, follow live logs, and manage containers and packages from t
   <img src="docs/screenshots/system.png" alt="OpsDeck showing CPU and network activity, memory, GPU usage and three disk tiles">
 </picture>
 
+## What’s new in [1.14.6](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.14.6)
+
+Changing **Horizontal padding** in **Settings → General → Status Area** now updates the spacing around tray icons and status buttons immediately on both the GNOME and OpsDeck panels.
+
 ## What’s new in [1.14.5](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.14.5)
 
 In [Kubernetes](docs/guide.md#kubernetes), click the folder icon on any row to open the kubeconfig’s folder in your file manager. Hover over the icon to see the full folder path.
@@ -101,7 +105,7 @@ System detects USB drives as you plug them in. CPU and APT keep your place durin
 
 ## Install
 
-[Download the 1.14.5 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.14.5.zip), extract it, and run this in the extracted folder.
+[Download the 1.14.6 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.14.6.zip), extract it, and run this in the extracted folder.
 
 ```sh
 sh install.sh
