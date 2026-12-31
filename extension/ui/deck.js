@@ -24,7 +24,7 @@ const MODULES = {
     logs: ['Logs', 'System Logs', LogsView],
     autostart: ['Autostart', 'Startup Applications', AutostartView],
     ports: ['Ports', 'Listening Ports', PortsView],
-    ssh: ['SSH', 'SSH Sessions', SshView],
+    ssh: ['SSH', 'SSH', SshView],
     docker: ['Docker', 'Docker', DockerView],
     apt: ['APT', 'APT Packages', AptView],
     flatpak: ['Flatpak', 'Flatpak Apps', FlatpakView],

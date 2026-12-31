@@ -11,6 +11,12 @@ Monitor your system, follow live logs, and manage containers and packages from t
   <img src="docs/screenshots/system.png" alt="OpsDeck showing CPU and network activity, memory, GPU usage and three disk tiles">
 </picture>
 
+## What’s new in [1.11.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.11.0)
+
+[SSH](docs/guide.md#ports-and-ssh) now lets you connect in a terminal, choose a key and save host aliases in `~/.ssh/config`. Review changes before saving and restore the previous config if needed.
+
+Open **SSH → Keys** to check fingerprints, copy public keys, generate Ed25519 pairs or remove local keys. OpenSSH handles passphrases in your terminal.
+
 ## What’s new in [1.10.1](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.10.1)
 
 OpsDeck stays first on the [taskbar](docs/guide.md#panel) even when the dashboard is closed. Click its icon on any display to open the dashboard there. Your GNOME favorites stay unchanged.
@@ -55,7 +61,7 @@ System detects USB drives as you plug them in. CPU and APT keep your place durin
 
 ## Install
 
-[Download the 1.10.1 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.10.1.zip), extract it, and run this in the extracted folder.
+[Download the 1.11.0 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.11.0.zip), extract it, and run this in the extracted folder.
 
 ```sh
 sh install.sh
@@ -77,7 +83,7 @@ Click the indicator on any monitor to bring the dashboard there. Choose modules 
 | --- | --- |
 | [System](docs/screenshots/system.png) · [CPU](docs/screenshots/cpu.png) | Check disk space and sort processes by CPU or memory. |
 | [Logs](docs/screenshots/logs.png) | Compare recent activity and open [live text streams](docs/screenshots/stream.png) with independent filters. |
-| [Ports](docs/screenshots/ports.png) · [SSH](docs/screenshots/ssh.png) | Identify listeners, inspect tunnels and open local services. |
+| [Ports](docs/screenshots/ports.png) · [SSH](docs/guide.md#ports-and-ssh) | Inspect listeners and tunnels, connect to SSH hosts, edit aliases and manage key pairs. |
 | [Docker](docs/screenshots/docker.png) | [Start a container](docs/screenshots/run.png), follow logs, remove [images](docs/screenshots/images.png) or inspect [volumes](docs/screenshots/volumes.png). |
 | [APT](docs/screenshots/apt.png) · [Flatpak](docs/screenshots/flatpak.png) | Explore dependencies and [repositories](docs/screenshots/sources.png), or purge Flatpak apps and their data. |
 | [Panel](docs/screenshots/editor.png) | Move the language switcher, arrange blocks, style the taskbar and change favorite icons. |

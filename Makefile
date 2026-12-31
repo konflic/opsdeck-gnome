@@ -12,6 +12,7 @@ lint:
 
 test: pack
 	python3 -IB tests/updates.py
+	python3 -IB tests/ssh_files.py
 	gjs -m tests/run.js
 	gjs -m tests/logs.js
 	gjs -m tests/autostart.js
@@ -54,3 +55,14 @@ log:
 
 clean:
 	rm -rf dist
+
+.PHONY: test-ssh-window
+test-ssh-window:
+	@set -e; d=$$(mktemp -d); trap 'rm -rf "$$d"' EXIT; \
+	mkdir -m 700 "$$d/.ssh"; \
+	ssh-keygen -q -t ed25519 -N '' -f "$$d/.ssh/lab"; \
+	printf '#!/bin/sh\necho "$$*" > "$$HOME/log"\n' > "$$d/xdg-terminal-exec"; \
+	chmod +x "$$d/xdg-terminal-exec"; \
+	HOME="$$d" OPSDECK_SSH_TEST="$$d" PATH="$$d:$$PATH" GDK_BACKEND=x11 GTK_A11Y=none \
+	GIO_USE_VFS=local GSETTINGS_BACKEND=memory XDG_RUNTIME_DIR="$$d" DBUS_SESSION_BUS_ADDRESS=disabled: \
+	timeout 25s xvfb-run -a gjs -m tests/ssh-window.js

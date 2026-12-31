@@ -62,10 +62,11 @@ export function which(name) {
  * @param {object} [opts]
  * @param {Gio.Cancellable} [opts.cancellable]
  * @param {number} [opts.timeoutMs]
+ * @param {string} [opts.input]
  * @returns {Promise<{ok: boolean, status: number, stdout: string, stderr: string,
  *                    timedOut: boolean, cancelled: boolean}>}
  */
-export async function run(argv, {cancellable = null, timeoutMs = 5000} = {}) {
+export async function run(argv, {cancellable = null, timeoutMs = 5000, input = null} = {}) {
     const result = {ok: false, status: -1, stdout: '', stderr: '', timedOut: false, cancelled: false};
     if (cancellable?.is_cancelled()) {
         result.cancelled = true;
@@ -75,7 +76,8 @@ export async function run(argv, {cancellable = null, timeoutMs = 5000} = {}) {
     let proc;
     try {
         const launcher = new Gio.SubprocessLauncher({
-            flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE,
+            flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE |
+                (input === null ? 0 : Gio.SubprocessFlags.STDIN_PIPE),
         });
         // Stable, parseable output regardless of the user's locale.
         launcher.setenv('LC_ALL', 'C', true);
@@ -93,7 +95,7 @@ export async function run(argv, {cancellable = null, timeoutMs = 5000} = {}) {
     const cancelId = cancellable ? cancellable.connect(() => proc.force_exit()) : 0;
 
     try {
-        const [stdout, stderr] = await proc.communicate_utf8_async(null, null);
+        const [stdout, stderr] = await proc.communicate_utf8_async(input, null);
         result.stdout = stdout ?? '';
         result.stderr = stderr ?? '';
         result.status = proc.get_if_exited() ? proc.get_exit_status() : -1;

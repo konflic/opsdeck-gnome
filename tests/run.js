@@ -28,6 +28,7 @@ import {processDetail, processRows, processTree, sortedProcesses} from '../exten
 import {parseFlatpaks, purgeArgs} from '../extension/sources/flatpak.js';
 import {describePort, matchesPort, parseListening, visiblePorts} from '../extension/sources/ports.js';
 import {matchesSession, parseEstablished, parseSshArgs, parseWho} from '../extension/sources/ssh.js';
+import {connectionArgs} from '../extension/lib/ssh.js';
 import {classifyDockerError, hostPortIndex, parseContainers, parseImages, parseLabels, parsePublished, parseStats, parseVolumes,
     publishedPorts, runImageArgs} from '../extension/sources/docker.js';
 import {SystemSource} from '../extension/sources/system.js';
@@ -446,6 +447,21 @@ test('port range + query filters', () => {
 const target = argv => parseSshArgs(argv).target;
 
 // ── ssh ───────────────────────────────────────────────────────────────────
+
+test('SSH destinations are separate arguments and safe for terminal launch', () => {
+    eq(connectionArgs({host: 'bastion'}), ['--', 'bastion']);
+    eq(connectionArgs({host: '::1', user: 'deploy', port: '2222'}), ['-l', 'deploy', '-p', '2222', '--', '::1']);
+    for (const options of [{host: '-v'}, {host: 'host command'}, {host: 'x', user: 'x;ls'},
+        {host: 'x', port: '65536'}, {host: 'x', key: {pair: true, name: '../x'}}]) {
+        let rejected = false;
+        try {
+            connectionArgs(options);
+        } catch {
+            rejected = true;
+        }
+        eq(rejected, true);
+    }
+});
 test('parseWho keeps only remote logins', () => {
     const s = parseWho(fixture('who.txt'));
     eq(s.map(x => `${x.user}@${x.from}/${x.tty}`),

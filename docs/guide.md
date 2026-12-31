@@ -46,9 +46,17 @@ Click a port to see bind addresses, visible processes and container mappings. Op
 
 ![Listening ports](screenshots/ports.png)
 
-Expand a session to see endpoints and port forwards. Ending a tunnel closes its entire SSH session. Opening a browser leaves OpsDeck and the expanded row in place.
+In **SSH → Sessions**, expand a session to see endpoints and port forwards. Ending a tunnel closes its entire SSH session. **New connection** opens a terminal for a hostname, IP address or SSH alias. Leave the user, port or identity unset to use OpenSSH defaults. The sidebar counts active sessions.
 
 ![Sessions and tunnels](screenshots/ssh.png)
+
+**Hosts** lists local `Host` blocks from `~/.ssh/config`. Connect by alias, or add and edit a host with a username, port, identity and jump host. Review the changes before saving. OpsDeck keeps the previous config in `~/.ssh/.opsdeck-config.bak`. **Restore backup** lets you review and swap it back. If another editor changed the file, refresh before editing again.
+
+Use **Open config** for wildcard, multi-alias, repeated or conditional rules. OpsDeck leaves complex blocks read-only and does not follow `Include` directives or evaluate `Match` conditions. OpenSSH applies those rules when connecting.
+
+**Keys** lists single OpenSSH public keys in regular `~/.ssh/*.pub` files with simple filenames. Expand a row to copy the public key or inspect its SHA256 fingerprint. **PAIR** means OpenSSH verified the matching OpenSSH-format private key. Only verified pairs appear in the identity picker. Keys without a public file, certificates and symbolic links are skipped. A public file with no verified counterpart is marked **PUBLIC**.
+
+Choose **New key** to generate an Ed25519 pair. Enter the passphrase in the terminal, then return to Keys or refresh. **Remove** shows exactly which local files will be deleted and warns about direct references in the main config. Deleting a pair can cost you access. It does not revoke access on remote hosts or unload keys from an SSH agent.
 
 ## Docker terminals and images
 
