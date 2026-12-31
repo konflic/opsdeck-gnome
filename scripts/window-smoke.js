@@ -391,11 +391,27 @@ async function exercise({window, deck, hub, settings}) {
     check(appearance._loaded && find(appearance._list, w => w.label === 'Icons'), 'Appearance did not load');
     click(appearance.actor, 'Installed');
     check(rows(appearance).length > 0, 'No installed themes');
-    click(appearance.actor, 'Discover');
-    check(find(appearance._list, w => w.label === 'Papirus'), 'No theme catalog');
+    click(appearance.actor, 'Overview');
+    click(appearance.actor, 'Preview icon themes');
+    await sleep(200);
+    check(find(appearance._picker.window, w => w instanceof Gtk.Image && w.pixel_size === 52), 'Missing icon preview');
+    click(appearance._picker.window, 'Cancel');
+    if (appearance.source.shellInstalled && !appearance.source.shellEnabled && appearance.source.keys.has('shell')) {
+        click(appearance.actor, 'Enable User Themes');
+        appearance._dialog.response('ok');
+        for (let tries = 0; tries < 40 && appearance.busy; tries++)
+            await sleep(100);
+        check(appearance.source.shellEnabled && appearance._dialog?.heading === 'Keep this Shell theme?',
+            'User Themes preview failed');
+        appearance._dialog.response('cancel');
+        for (let tries = 0; tries < 40 && appearance.busy; tries++)
+            await sleep(100);
+        check(!appearance.source.shellEnabled, 'User Themes was not reverted');
+        console.log('SMOKE enabled and reverted User Themes');
+    }
     click(appearance.actor, 'Profiles');
     click(appearance.actor, 'Overview');
-    console.log('SMOKE appearance inventory, catalog and profiles');
+    console.log('SMOKE appearance inventory, icon previews and profiles');
 
     const apt = await select('apt');
     for (let i = 0; i < 80 && !hub.state.apt.data; i++)

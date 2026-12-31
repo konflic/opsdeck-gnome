@@ -29,7 +29,7 @@ OpsDeck checks local tools when it starts and when you open, refocus or refresh 
 | Flatpak | The `flatpak` client enables the view even with no apps installed. |
 | Clipboard | GNOME Shell clipboard APIs. Opt in under Modules. |
 | Autostart | GIO and GLib read desktop entries on demand. No additional startup process runs. |
-| Appearance | Uses GNOME settings, system Python 3 for theme discovery and installation, and Python GIO for Trash. User Themes enables Shell selection. GitHub and HTTPS downloads are on demand. Package lookup uses `dpkg-query`. |
+| Appearance | Uses GNOME settings, system Python 3 for theme discovery and installation, and Python GIO for Trash. User Themes enables Shell selection. GIO monitors local theme folders while Appearance is open. Package lookup uses `dpkg-query`. |
 | Panel | GNOME Shell supplies the taskbar, favorites and window APIs. The editor uses GTK and GioUnix. |
 | Multiple monitors | The OpsDeck panel can repeat on each display. With the standard bar, OpsDeck adds secondary indicators. An optional bridge supports existing Dash to Panel installations. |
 

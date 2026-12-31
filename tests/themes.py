@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MIT
 import importlib.util
 import io
-import json
 from pathlib import Path
 import tarfile
 import tempfile
@@ -56,14 +55,13 @@ class ThemeTests(unittest.TestCase):
         self.assertEqual(set(k for e in rows for k in e['kinds']), set(sum(themes.GROUPS.values(), [])))
 
     def test_variants_and_backup(self):
-        release = dict(repo='example/themes', tag='v1')
         src = self.archive({'pkg/Day/gtk-3.0/gtk.css': 'day', 'pkg/Night/gtk-3.0/gtk.css': 'old',
                             'pkg/Night/gnome-shell/gnome-shell.css': 'shell'})
-        plan = themes.prepare(src, release)
+        plan = themes.prepare(src)
         self.assertEqual(len(plan['items']), 2)
         themes.commit(plan['token'], [1])
         row, = themes.inventory()
-        self.assertEqual(row['release'], release)
+        self.assertEqual(row['path'], plan['items'][1]['destination'])
         self.assertEqual(row['kinds'], ['gtk-theme', 'shell'])
         new = self.archive({'Night/gtk-3.0/gtk.css': 'new'})
         upgrade = themes.prepare(new)
@@ -110,15 +108,11 @@ class ThemeTests(unittest.TestCase):
             themes.commit(plan['token'], [0])
         self.assertEqual(current.read_text(), 'outside')
 
-    def test_download(self):
-        with self.assertRaises(ValueError):
-            themes.https('http://example.org')
-        response = dict(tag_name='v2', assets=[dict(name='Demo.tar.xz', size=12,
-                        browser_download_url='https://example.org/demo')], tarball_url='https://example.org/source')
-        with patch.object(themes, 'fetch', return_value=json.dumps(response).encode()):
-            self.assertEqual(themes.latest('owner/repo')['assets'][0]['name'], 'Demo.tar.xz')
-            with self.assertRaisesRegex(ValueError, 'checksum'):
-                themes.prepare('https://example.org/demo', digest='sha256:wrong')
+    def test_local_sources_only(self):
+        for source in ('https://example.org/theme.zip', 'file:///tmp/theme', 'owner/repo'):
+            with self.assertRaisesRegex(ValueError, 'local archive'):
+                themes.prepare(source)
+        self.assertFalse(themes.STORE.exists())
 
 
 if __name__ == '__main__':

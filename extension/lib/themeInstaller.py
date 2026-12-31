@@ -3,7 +3,6 @@
 import base64
 import configparser
 import ctypes
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -15,8 +14,6 @@ import sys
 import tarfile
 import tempfile
 import time
-import urllib.parse
-import urllib.request
 import zipfile
 
 HOME = Path.home()
@@ -27,7 +24,6 @@ GROUPS = {'icons': ['icon-theme', 'cursor-theme'], 'themes': ['gtk-theme', 'shel
 LIMIT = 128 * 1024**2
 UNPACKED = 512 * 1024**2
 COUNT = 150000
-FORMATS = ('.zip', '.tar', '.tar.xz', '.tar.gz', '.tar.bz2', '.tgz', '.txz')
 
 
 def require(ok, message):
@@ -109,13 +105,29 @@ def removable(path):
             not path.parent.is_symlink() and path.is_dir() and path.stat().st_uid == os.getuid())
 
 
-def inventory():
+def inventory(watch=None):
+    # Watch the nearest existing parent for the first install into a missing
+    # directory. Only that child matters when the parent is e.g. $HOME.
+    def observe(folder):
+        if watch is None:
+            return
+        child = None
+        while not folder.is_dir() and folder != folder.parent:
+            child, folder = folder.name, folder.parent
+        if child is None:
+            watch[str(folder)] = []
+        elif str(folder) not in watch:
+            watch[str(folder)] = [child]
+        elif watch[str(folder)] and child not in watch[str(folder)]:
+            watch[str(folder)].append(child)
+
     entries = []
     for group, keys in GROUPS.items():
         roots = [DATA / group]
         if group != 'sounds':
             roots.insert(0, HOME / ('.' + group))
         for root in dict.fromkeys(roots + [d / group for d in SYSTEM]):
+            observe(root)
             if not root.is_dir():
                 continue
             try:
@@ -126,6 +138,11 @@ def inventory():
                 try:
                     if not valid_name(path.name) or not path.is_dir():
                         continue
+                    if root in roots and not path.is_symlink():
+                        observe(path)
+                        for part in ('cursors', 'gtk-3.0', 'gtk-2.0', 'gnome-shell'):
+                            if (path / part).is_dir():
+                                observe(path / part)
                     kinds, inherits = components(path)
                     kinds = [key for key in kinds if key in keys]
                     if not kinds:
@@ -135,64 +152,20 @@ def inventory():
                                user=user, stamp=fingerprint(path), removable=user and removable(path))
                     if 'cursor-theme' in kinds:
                         row['cursor'] = cursor_sample(path)
-                    if user and (path / '.opsdeck-release.json').is_file():
-                        marker = path / '.opsdeck-release.json'
-                        if marker.stat().st_size < 2048:
-                            try:
-                                release = json.loads(marker.read_text())
-                                if isinstance(release, dict) and all(isinstance(release.get(k), str) for k in ('repo', 'tag')):
-                                    row['release'] = release
-                            except ValueError:
-                                pass
                     entries.append(row)
                 except (OSError, RuntimeError):
                     continue
     for root in SYSTEM:
+        observe(root / 'gnome-shell/theme')
         for css in (root / 'gnome-shell/theme').glob('*.css'):
             if css.is_file() and valid_name(css.stem):
                 entries.append(dict(name=css.stem, path=str(css), kinds=['shell'], user=False, inherits=[]))
     return entries
 
 
-def https(url):
-    parsed = urllib.parse.urlsplit(url)
-    require(parsed.scheme == 'https' and parsed.hostname and not parsed.username, 'Use an HTTPS download link.')
-    return url
-
-
-class Redirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return super().redirect_request(req, fp, code, msg, headers, https(newurl))
-
-
-def fetch(url, limit):
-    request = urllib.request.Request(https(url), headers={'User-Agent': 'OpsDeck-Appearance'})
-    with urllib.request.build_opener(Redirect()).open(request, timeout=20) as response:
-        data = response.read(limit + 1)
-    require(len(data) <= limit, 'Download exceeds the size limit.')
-    return data
-
-
-def preview(url):
-    return base64.b64encode(fetch(url, 6 * 1024**2)).decode()
-
-
-def search(topic, query):
-    require(topic in ('icon-theme', 'cursor-theme', 'gnome-shell-theme', 'gtk-theme', 'sound-theme'),
-            'Select a theme category.')
-    params = urllib.parse.urlencode(dict(q=f'{query[:100]} topic:{topic} fork:false', sort='stars', per_page=20))
-    data = json.loads(fetch('https://api.github.com/search/repositories?' + params, 2 * 1024**2))
-    return [repo['full_name'] for repo in data['items'] if re.fullmatch(r'[\w-]+/[\w.-]+', repo['full_name'], re.ASCII)]
-
-
-def latest(repo):
-    require(re.fullmatch(r'[\w-]+/[\w.-]+', repo, re.ASCII), 'Enter a GitHub owner/repository.')
-    data = json.loads(fetch(f'https://api.github.com/repos/{repo}/releases/latest', 4 * 1024**2))
-    assets = [dict(name=a['name'], url=https(a['browser_download_url']), digest=a.get('digest'))
-              for a in data['assets'] if a['name'].lower().endswith(FORMATS) and a['size'] <= LIMIT
-              and 'windows' not in a['name'].lower()]
-    assets.append(dict(name='Source archive', url=https(data['tarball_url'])))
-    return dict(repo=repo, tag=data['tag_name'], assets=assets)
+def scan():
+    watch = {}
+    return dict(entries=inventory(watch), watch=watch)
 
 
 def members(src):
@@ -279,7 +252,10 @@ def unpack(src, folder):
     return candidates, resolved
 
 
-def prepare(source, release=None, digest=None):
+def prepare(source):
+    src = Path(source)
+    require(src.is_absolute() and not src.is_symlink() and (src.is_dir() or src.is_file() and src.stat().st_size <= LIMIT),
+            'Choose a local archive up to 128 MiB or a folder.')
     STORE.mkdir(mode=0o700, parents=True, exist_ok=True)
     require(not STORE.is_symlink() and STORE.stat().st_uid == os.getuid(), 'Untrusted staging folder.')
     for old in STORE.glob('stage-*'):
@@ -289,24 +265,14 @@ def prepare(source, release=None, digest=None):
     try:
         folder = stage / 'files'
         folder.mkdir()
-        if source.startswith('/'):
-            src = Path(source)
-            require(not src.is_symlink() and (src.is_dir() or src.is_file() and src.stat().st_size <= LIMIT),
-                    'Choose a regular archive up to 128 MiB or a folder.')
-            require(not stage.is_relative_to(src.resolve()), 'Choose a theme folder.')
-        else:
-            src = stage / 'download'
-            data = fetch(source, LIMIT)
-            if digest:
-                require(digest == 'sha256:' + hashlib.sha256(data).hexdigest(), 'Release checksum mismatch.')
-            src.write_bytes(data)
+        require(not stage.is_relative_to(src.resolve()), 'Choose a theme folder.')
         candidates, links = unpack(src, folder)
         items = []
         for path in sorted(candidates):
             kinds, inherits = components(path)
             if not kinds:
                 continue
-            name = path.name if path != folder else re.split(r'\.tar|\.zip|\.tgz|\.txz', Path(urllib.parse.urlsplit(source).path).name)[0]
+            name = path.name if path != folder else re.split(r'\.tar|\.zip|\.tgz|\.txz', src.name)[0]
             if not valid_name(name) or name in ('hicolor', 'default'):
                 continue
             for group, keys in GROUPS.items():
@@ -326,7 +292,7 @@ def prepare(source, release=None, digest=None):
                             break
                         sibling = path.parent / resolved.relative_to(path.parent).parts[0]
                         requires.add(str(sibling.relative_to(folder)))
-                items.append(dict(name=name, group=group, kinds=selected, inherits=inherits, stamp=stamp,
+                items.append(dict(name=name, group=group, destination=str(target), kinds=selected, inherits=inherits, stamp=stamp,
                                   blocked=blocked, requires=sorted(requires), rel=str(path.relative_to(folder))))
                 require(len(items) <= 256, 'Too many variants in one archive.')
         for item in items:
@@ -334,7 +300,7 @@ def prepare(source, release=None, digest=None):
             if not siblings.issuperset(item['requires']):
                 item['blocked'] = True
         require(items, 'No ready-to-use themes found. Choose a built theme archive, not an installer.')
-        (stage / 'plan.json').write_text(json.dumps(dict(items=items, release=release)))
+        (stage / 'plan.json').write_text(json.dumps(dict(items=items)))
         return dict(token=stage.name, items=items)
     except Exception:
         shutil.rmtree(stage, ignore_errors=True)
@@ -377,8 +343,6 @@ def commit(token, indices):
     done = []
     try:
         for src, dest, replace in moves:
-            if plan['release']:
-                (src / '.opsdeck-release.json').write_text(json.dumps(plan['release']))
             rename(src, dest, 2 if replace else 1)
             done.append((src, dest, replace))
     except Exception:
@@ -406,7 +370,7 @@ def trash(path, stamp):
 
 if __name__ == '__main__':
     try:
-        actions = {'search': search, 'preview': preview, 'list': inventory, 'latest': latest, 'prepare': prepare, 'commit': commit, 'trash': trash}
+        actions = {'list': scan, 'prepare': prepare, 'commit': commit, 'trash': trash}
         print(json.dumps(actions[sys.argv[1]](*json.load(sys.stdin))))
     except Exception as error:
         sys.exit(str(error)[:400])

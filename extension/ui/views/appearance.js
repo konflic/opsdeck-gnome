@@ -11,6 +11,7 @@ import {run} from '../../lib/subprocess.js';
 import {THEMES} from '../../sources/appearance.js';
 import {banner, button, chip, emptyState, hbox, label, vbox} from '../widgets.js';
 import {SourceView} from './base.js';
+import {IconPicker, IconPreviews} from './iconPicker.js';
 import {ThemeLibrary} from './themeLibrary.js';
 
 const USER_THEMES_URL = 'https://extensions.gnome.org/extension/19/user-themes/';
@@ -39,17 +40,10 @@ function dropdown(names, selected, callback) {
     return menu;
 }
 
-function preview(row) {
+function preview(row, previews) {
     const box = hbox({spacing: 4, valign: Gtk.Align.CENTER});
-    if (row?.kinds.includes('icon-theme')) {
-        const icons = new Gtk.IconTheme({theme_name: row.name});
-        for (const name of ['folder', 'text-x-generic', 'web-browser', 'utilities-terminal']) {
-            if (icons.has_icon(name)) {
-                const paintable = icons.lookup_icon(name, null, 26, 1, Gtk.TextDirection.NONE, 0);
-                box.append(new Gtk.Image({paintable, pixel_size: 26}));
-            }
-        }
-    }
+    if (row?.kinds.includes('icon-theme'))
+        box.append(previews.strip(row.name));
     if (row?.cursor) {
         const [width, height, encoded] = row.cursor;
         const texture = Gdk.MemoryTexture.new(width, height, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED,
@@ -64,11 +58,12 @@ export class AppearanceView extends SourceView {
         super(ctx, 'appearance', {searchHint: 'Search themes'});
         this.source = ctx.hub.sources.appearance;
         this.library = new ThemeLibrary(this);
+        this._previews = new IconPreviews(ctx.scope);
         this._wallpapers = new Map();
         this._tab = 0;
         const tabs = hbox({homogeneous: true, spacing: 4});
         this.actor.prepend(tabs);
-        this._tabs = ['Overview', 'Installed', 'Discover', 'Profiles'].map((name, i) => {
+        this._tabs = ['Overview', 'Installed', 'Profiles'].map((name, i) => {
             const item = button({label: name, styleClass: 'opsdeck-button opsdeck-column', onClick: () => {
                 this._tab = i;
                 this._entry.text = '';
@@ -102,21 +97,27 @@ export class AppearanceView extends SourceView {
     cancelDetails() {
         super.cancelDetails();
         this._dialog?.response('cancel');
+        this._picker?.close();
         this._chooser?.destroy();
         this._chooser = null;
         this._pending = this.ctx.scope.clear(this._pending);
+        this._rescan = this.ctx.scope.clear(this._rescan);
         this.source.disconnect();
+        this._previews.clear();
         this._wallpapers.clear();
         this._live = false;
         this._loaded = false;
         this._error = '';
     }
 
-    async work(message, action) {
+    async work(message, action, quiet = false) {
         if (this.busy)
             return;
         this.busy = message;
-        this.render();
+        if (quiet)
+            this.actor.sensitive = false;
+        else
+            this.render();
         try {
             await action();
         } catch (e) {
@@ -124,6 +125,8 @@ export class AppearanceView extends SourceView {
                 this.ctx.toast(e.message);
         } finally {
             this.busy = '';
+            if (quiet && !this.ctx.scope.disposed)
+                this.actor.sensitive = true;
             if (this._live)
                 this.render();
         }
@@ -137,10 +140,29 @@ export class AppearanceView extends SourceView {
         }
     }
 
+    _rescanSoon() {
+        if (!this._live)
+            return;
+        this.ctx.scope.clear(this._rescan);
+        this._rescan = this.ctx.scope.timeout(300, async () => {
+            this._rescan = 0;
+            if (this.busy || this._dialog || this._chooser) {
+                this._rescanSoon();
+                return;
+            }
+            await this.work('Updating themes…', () => this._load(), true);
+            if (this._live)
+                this._picker?.refresh();
+        });
+    }
+
     async _load() {
+        this._rescan = this.ctx.scope.clear(this._rescan);
         try {
-            await this.source.load();
+            const addedFolders = await this.source.load();
             if (this._live) {
+                this._previews.clear();
+                this._error = '';
                 this._loaded = true;
                 this.source.watch(() => {
                     if (this._live && !this._pending)
@@ -149,7 +171,11 @@ export class AppearanceView extends SourceView {
                             if (this._live)
                                 this.render();
                         });
-                });
+                }, () => this._rescanSoon());
+                // An unpacker may have populated new subfolders between the
+                // directory scan and attaching their first monitors.
+                if (addedFolders)
+                    this._rescanSoon();
             }
         } catch (e) {
             this._error = e.message;
@@ -164,9 +190,9 @@ export class AppearanceView extends SourceView {
         this._toolbar.visible = true;
         this._toolbar.sensitive = this._loaded && !this.busy;
         this._entry.visible = this._tab !== 0;
-        this._entry.placeholder_text = this._tab === 3 ? 'Search profiles' : 'Search themes';
+        this._entry.placeholder_text = this._tab === 2 ? 'Search profiles' : 'Search themes';
         this._filter.visible = this._tab === 1;
-        this._install.visible = this._tab !== 3;
+        this._install.visible = this._tab !== 2;
         this._reset.visible = this._tab === 0;
         this._undo.visible = this._tab === 0 || this._tab === 1;
         this._undo.sensitive = this.source.history.length > 0;
@@ -180,8 +206,6 @@ export class AppearanceView extends SourceView {
             this._overview();
         } else if (this._tab === 1) {
             this._installed();
-        } else if (this._tab === 2) {
-            this.library.discover(this._list);
         } else {
             this._profiles();
         }
@@ -201,6 +225,7 @@ export class AppearanceView extends SourceView {
         }
         dialog.connect('response', (_d, response) => {
             this._dialog = null;
+            this.ctx.scope.clear(dialog._revertTimer);
             dialog.transient_for = null;
             dialog.destroy();
             try {
@@ -256,16 +281,10 @@ export class AppearanceView extends SourceView {
                 this.render();
             };
             if (Object.hasOwn(before, 'shell')) {
-                const timer = this.ctx.scope.timeout(15000, () => this._dialog?.response('cancel'));
-                this.dialog('Keep this Shell theme?', 'Changes will revert in 15 seconds.',
-                    null, 'Keep', () => {
-                        this.ctx.scope.clear(timer);
-                        keep();
-                    }, () => {
-                        this.ctx.scope.clear(timer);
-                        this.source.write(before, {rollback: true});
-                        this.render();
-                    });
+                this._confirmShell(keep, () => {
+                    this.source.write(before, {rollback: true});
+                    this.render();
+                });
             } else {
                 keep();
             }
@@ -281,7 +300,10 @@ export class AppearanceView extends SourceView {
         for (const key of ['color-scheme', 'accent-color', 'picture-uri', 'picture-uri-dark', 'picture-options'])
             this._setting(key);
         this.heading(list, 'Themes');
-        for (const key of ['icon-theme', 'cursor-theme', 'cursor-size', 'shell', 'gtk-theme', 'theme-name', 'event-sounds'])
+        for (const key of ['icon-theme', 'cursor-theme', 'cursor-size'])
+            this._setting(key);
+        this._userThemes();
+        for (const key of ['gtk-theme', 'theme-name', 'event-sounds'])
             this._setting(key);
         list.append(label('GTK themes affect compatible apps. Many modern apps follow the color scheme instead.',
             'opsdeck-meta', {wrap: true, ellipsize: 0}));
@@ -315,30 +337,82 @@ export class AppearanceView extends SourceView {
         });
     }
 
+    _userThemes() {
+        const src = this.source;
+        const line = hbox({css_classes: ['opsdeck-usage']});
+        const text = vbox({spacing: 2, hexpand: true});
+        const saved = src.get('shell') || 'Default';
+        text.append(label('User Themes', 'heading'));
+        line.append(text);
+        if (!src.shellInstalled) {
+            text.append(label('Required for custom GNOME Shell themes', 'opsdeck-meta'));
+            line.append(this.openUrlButton(USER_THEMES_URL, 'Get User Themes'));
+        } else {
+            const enabled = src.shellEnabled;
+            const state = enabled ? 'On · Controls GNOME Shell colors and styling' : 'Off · Saved theme: ' + saved;
+            text.append(label(state, 'opsdeck-meta', {tooltip_text: state}));
+            line.append(button({label: enabled ? 'Disable…' : 'Enable…', sensitive: src.keys.has('shell'),
+                accessibleName: enabled ? 'Disable User Themes' : 'Enable User Themes',
+                onClick: () => this.dialog(enabled ? 'Disable User Themes?' : 'Enable User Themes?',
+                    enabled ? 'GNOME will restore its normal Shell styling. Your saved theme will stay available.' :
+                        'GNOME will immediately load “' + saved + '”. This can change the panel, menus and background colors.',
+                    null, enabled ? 'Disable' : 'Enable', () => this._toggleThemes(!enabled))}));
+        }
+        this._list.append(line);
+        if (src.shellEnabled)
+            this._setting('shell');
+    }
+
+    _toggleThemes(enabled) {
+        return this.work('Updating User Themes…', async () => {
+            await this.source.setShellEnabled(enabled);
+            await this._load();
+            if (this._error || this.source.shellEnabled !== enabled) {
+                if (enabled)
+                    await this.source.setShellEnabled(false);
+                throw new Error('Check User Themes in GNOME Extensions.');
+            }
+            if (enabled) {
+                if (!this._live) {
+                    await this.source.setShellEnabled(false);
+                    return;
+                }
+                this._confirmShell(() => {}, () => this._toggleThemes(false));
+            }
+        }, true);
+    }
+
+    _confirmShell(keep, revert) {
+        const dialog = this.dialog('Keep this Shell theme?', 'Changes will revert in 15 seconds.',
+            null, 'Keep', keep, revert);
+        dialog._revertTimer = this.ctx.scope.timeout(15000, () => dialog.response('cancel'));
+    }
+
+    _icons(selected) {
+        this._picker = new IconPicker(this.ctx.window, this.source, this._previews, selected, name => {
+            this._picker = null;
+            if (name)
+                this._change({'icon-theme': name});
+        });
+    }
+
     _setting(key) {
         const src = this.source;
         const value = src.get(key);
         const line = hbox({css_classes: ['opsdeck-usage']});
         line.append(label(TITLES[key], 'heading', {hexpand: true}));
-        if (key === 'shell' && !src.shellEnabled) {
-            if (src.shellInstalled)
-                line.append(button({label: 'Enable User Themes', onClick: () => this.work('Enabling User Themes…', async () => {
-                    await src.enableShell();
-                    await this._load();
-                    if (!src.shellEnabled)
-                        throw new Error('Check User Themes in GNOME Extensions.');
-                })}));
-            else {
-                line.append(label('Requires User Themes', 'opsdeck-meta'));
-                line.append(this.openUrlButton(USER_THEMES_URL, 'Get User Themes'));
-            }
-            this._list.append(line);
-            return;
-        }
         if (value === undefined)
             return;
         const change = next => this._change({[key]: next});
-        if (typeof value === 'boolean') {
+        if (key === 'icon-theme') {
+            const choose = button({label: value, accessibleName: 'Preview icon themes', onClick: () => this._icons(value)});
+            const content = hbox();
+            content.append(this._previews.strip(value));
+            content.append(label(value, '', {max_width_chars: 16}));
+            content.append(new Gtk.Image({icon_name: 'go-next-symbolic'}));
+            choose.child = content;
+            line.append(choose);
+        } else if (typeof value === 'boolean') {
             const toggle = new Gtk.Switch({active: value, valign: Gtk.Align.CENTER});
             toggle.connect('state-set', (_switch, state) => {
                 if (value !== state)
@@ -365,10 +439,10 @@ export class AppearanceView extends SourceView {
             font.connect('font-set', () => change(font.font));
             line.append(font);
         } else {
-            if (key === 'icon-theme' || key === 'cursor-theme') {
+            if (key === 'cursor-theme') {
                 const row = src.entries.find(e => e.name === value && e.kinds.includes(key));
                 if (row)
-                    line.append(preview({...row, kinds: [key], cursor: key === 'cursor-theme' ? row.cursor : null}));
+                    line.append(preview({...row, kinds: [key]}));
             }
             const values = key === 'cursor-size' ? [16, 24, 32, 48, 64, 96, 128] :
                 key === 'text-scaling-factor' ? [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3] : src.choices(key);
@@ -403,10 +477,9 @@ export class AppearanceView extends SourceView {
             const line = hbox();
             const title = vbox({hexpand: true, spacing: 2});
             title.append(label(row.name, 'opsdeck-row-title'));
-            title.append(label([row.user ? 'User' : 'System', ...row.kinds.map(k => THEMES[k]),
-                row.release?.tag].filter(Boolean).join(' · '), 'opsdeck-meta'));
+            title.append(label([row.user ? 'User' : 'System', ...row.kinds.map(k => THEMES[k])].join(' · '), 'opsdeck-meta'));
             line.append(title);
-            line.append(preview(row));
+            line.append(preview(row, this._previews));
             const effective = k => this.source.entries.find(e => e.name === row.name && e.kinds.includes(k)) === row;
             const active = k => effective(k) && this.source.get(k) === row.name && (k !== 'shell' || this.source.shellEnabled);
             if (row.kinds.some(active))
@@ -414,9 +487,11 @@ export class AppearanceView extends SourceView {
             this._list.append(this.expandable(row.path, row.name, line, (box, actions) => {
                 this.detail(box, 'Location', row.path);
                 this.detail(box, 'Inherits', row.inherits.join(', '));
-                if (row.release)
-                    this.detail(box, 'GitHub', row.release.repo);
                 for (const k of row.kinds) {
+                    if (k === 'icon-theme' && effective(k)) {
+                        actions.append(button({label: 'Preview icons', onClick: () => this._icons(row.name)}));
+                        continue;
+                    }
                     const status = !effective(k) ? 'Overridden' : active(k) ? 'Active' :
                         k === 'shell' && !this.source.shellEnabled ? 'Enable User Themes in Overview' : '';
                     actions.append(button({label: status ? THEMES[k] : 'Apply ' + THEMES[k],

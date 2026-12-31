@@ -11,11 +11,15 @@ Monitor your system, follow live logs, and manage containers and packages from t
   <img src="docs/screenshots/system.png" alt="OpsDeck showing CPU and network activity, memory, GPU usage and three disk tiles">
 </picture>
 
+## What’s new in [1.14.1](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.14.1)
+
+Open [Appearance](docs/guide.md#appearance) to [compare icon themes](docs/screenshots/icon-picker.png) before applying one. The User Themes control stays visible and shows the saved Shell theme before you enable it. Changes revert after 15 seconds unless you choose **Keep**.
+
+Appearance now watches standard theme folders. Local installation replaces Discover and remote downloads. Drop a folder or archive onto Appearance and review the variants and destinations before installing.
+
 ## What’s new in [1.14.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.14.0)
 
 [Appearance](docs/guide.md#appearance) lets you preview installed icons and cursors, choose Shell and GTK themes, and adjust fonts, sounds and wallpapers. Save profiles to switch between setups or export them for another computer.
-
-Drop a theme folder or archive onto Appearance, paste an HTTPS link or browse GitHub releases in **Discover**. Review variants before installing. OpsDeck backs up replaced themes and moves removed personal themes to Trash.
 
 ## What’s new in [1.13.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.13.0)
 
@@ -79,7 +83,7 @@ System detects USB drives as you plug them in. CPU and APT keep your place durin
 
 ## Install
 
-[Download the 1.14.0 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.14.0.zip), extract it, and run this in the extracted folder.
+[Download the 1.14.1 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.14.1.zip), extract it, and run this in the extracted folder.
 
 ```sh
 sh install.sh

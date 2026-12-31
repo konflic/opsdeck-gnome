@@ -129,13 +129,21 @@ CPU uses `ps` and `top` from procps. Sorting applies to siblings in Tree mode an
 
 Open **Appearance → Overview** to change desktop icons, cursor theme and size, GNOME Shell, GTK apps, event sounds, fonts, text scaling and wallpapers. Light and dark wallpapers have separate file pickers. Accent color appears when GNOME exposes that preference. Modern apps can follow the color scheme independently of the GTK theme. Panel layout and favorite icon overrides stay in [Panel](#panel).
 
-Use the reset arrow on a row to restore its default. **Undo** steps back through up to 50 changes in the current dashboard session. **Restore defaults** resets all writable controls after confirmation. A Shell theme change requires **Keep** within 15 seconds. Closing the confirmation also reverts the change. To use custom Shell themes, enable [User Themes](https://extensions.gnome.org/extension/19/user-themes/) in Overview. If it is missing, use the link there to install it first.
+Choose **Icons** to compare samples from installed themes. Select a theme to preview folders, file types and apps at a larger size. Only **Apply icons** changes the desktop. **Cancel** or Escape closes the preview.
+
+![Icon theme picker showing Yaru alongside other installed themes](screenshots/icon-picker.png)
+
+**User Themes** controls GNOME’s [User Themes extension](https://extensions.gnome.org/extension/19/user-themes/). Enabling it loads the saved Shell theme immediately and can change the panel and menu colors. Review the saved theme before enabling. Choose **Keep** within 15 seconds to confirm the new appearance. Closing the confirmation or waiting reverts it. **Disable** returns to the session’s normal Shell styling and retains the saved choice.
+
+Use the reset arrow on a row to restore its default. **Undo** steps back through up to 50 preference changes in the current dashboard session. **Restore defaults** resets writable appearance preferences after confirmation.
 
 ### Find and install themes
 
-- **Installed** lists user and system themes. Search or filter by component, then expand a folder to see its location, inheritance and actions. One folder can provide multiple components. Apply each separately. Refresh after changing files outside OpsDeck.
-- **Install** accepts a local folder, ZIP, TAR, TAR.GZ, TAR.XZ or TAR.BZ2 archive, a direct HTTPS archive link or a GitHub repository such as `ful1e5/Bibata_Cursor`. You can also drop a local folder or archive onto Appearance.
-- **Discover** includes suggested projects and your GitHub installations. Typing filters the list locally. Choose a category and press **Search GitHub** to send your query to GitHub and see up to 20 community projects. Open the project for screenshots and compatibility notes. **Releases** lists downloads from the latest published release. **Check updates** compares recorded GitHub release tags on demand. Review the new files before replacing an installation.
+**Installed** lists user and system themes. Search or filter by component, then expand a folder to see its location, inheritance and actions. One folder can provide multiple components. Apply each separately.
+
+While Appearance is open, it watches standard user and system theme folders, including `~/.icons` and `~/.themes`. Copying a theme into a watched folder updates the list automatically. Use Refresh if your filesystem does not send change notifications.
+
+**Install** accepts a local folder or a ZIP, TAR, TAR.GZ, TAR.XZ or TAR.BZ2 archive. You can also drop a local folder or archive onto Appearance. Review the destination shown for each theme before installing.
 
 Only install themes from sources you trust. Choose a built Linux theme. OpsDeck never runs installer scripts. Select the variants you want, including any required base theme, then confirm. Themes are installed for your account under `$XDG_DATA_HOME` (usually `~/.local/share`) in `icons`, `themes` or `sounds`. Switch away from active themes before replacing them. Replacements save the previous folder under `opsdeck/appearance/backup-*` in the same data directory. To restore a backup, import the saved theme folder. Installation and activation are separate.
 

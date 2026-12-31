@@ -41,7 +41,9 @@ function shellCall(method) {
 }
 
 export class AppearanceSource {
-    constructor() {
+    constructor(call = shellCall) {
+        this._shellCall = call;
+        this._monitors = [];
         this.keys = new Map();
         this.entries = [];
         this.history = [];
@@ -50,8 +52,10 @@ export class AppearanceSource {
     }
 
     async load() {
-        const [entries, info] = await Promise.all([themeAction('list'), shellCall('GetExtensionInfo').catch(() => ({}))]);
-        this.entries = entries;
+        const [scan, info] = await Promise.all([themeAction('list'), this._shellCall('GetExtensionInfo').catch(() => ({}))]);
+        this.entries = scan.entries;
+        const addedFolders = this._folders && Object.keys(scan.watch).some(path => !Object.hasOwn(this._folders, path));
+        this._folders = scan.watch;
         this.shellInstalled = Boolean(info.uuid);
         this.shellEnabled = info.state === 1;
         const schemas = Gio.SettingsSchemaSource.get_default();
@@ -59,6 +63,7 @@ export class AppearanceSource {
         if (info.path && GLib.file_test(info.path + '/schemas/gschemas.compiled', GLib.FileTest.IS_REGULAR))
             shellSource = Gio.SettingsSchemaSource.new_from_directory(info.path + '/schemas', schemas, false);
         this.configure(schemas, shellSource);
+        return addedFolders;
     }
 
     configure(schemas, shellSource = schemas) {
@@ -78,7 +83,29 @@ export class AppearanceSource {
         this.shellEnabled &&= this.keys.has('shell');
     }
 
-    watch(callback) {
+    watch(callback, rescan) {
+        for (const [path, names] of Object.entries(this._folders)) {
+            try {
+                const monitor = Gio.File.new_for_path(path).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
+                monitor.connect('changed', (_m, file, other) => {
+                    if (!names.length || names.includes(file?.get_basename()) || names.includes(other?.get_basename()))
+                        rescan();
+                });
+                this._monitors.push(monitor);
+            } catch {
+                // Inaccessible folders can still be retried with Refresh.
+            }
+        }
+        const shell = Gio.SettingsSchemaSource.get_default().lookup('org.gnome.shell', true);
+        if (shell) {
+            const settings = new Gio.Settings({settings_schema: shell});
+            for (const key of ['enabled-extensions', 'disabled-extensions', 'disable-user-extensions']) {
+                if (shell.has_key(key)) {
+                    this._connections.push([settings, settings.connect('changed::' + key, rescan)]);
+                    settings.get_value(key);
+                }
+            }
+        }
         for (const {settings, name} of this.keys.values()) {
             const signal = settings.connect('changed::' + name, () => {
                 if (!this._writing)
@@ -90,14 +117,17 @@ export class AppearanceSource {
     }
 
     disconnect() {
+        for (const monitor of this._monitors)
+            monitor.cancel();
+        this._monitors = [];
         for (const [settings, signal] of this._connections)
             settings.disconnect(signal);
         this._connections = [];
     }
 
-    async enableShell() {
-        if (!await shellCall('EnableExtension'))
-            throw new Error('Could not enable User Themes. Check GNOME Extensions.');
+    async setShellEnabled(enabled) {
+        if (!await this._shellCall(enabled ? 'EnableExtension' : 'DisableExtension'))
+            throw new Error('Could not change User Themes. Check GNOME Extensions.');
     }
 
     get(key) {
