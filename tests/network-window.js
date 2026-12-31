@@ -5,6 +5,7 @@ import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 
 import {Scope} from '../extension/lib/scope.js';
+import {authorizedCapture, Recorder} from '../extension/sources/recorder.js';
 import {NetworkView} from '../extension/ui/views/network.js';
 
 const home = GLib.getenv('OPSDECK_NETWORK_TEST');
@@ -16,6 +17,13 @@ const scope = new Scope();
 const window = new Gtk.Window({default_width: 460, default_height: 550});
 const hub = {state: {network: {enabled: true}}};
 const view = new NetworkView({scope, hub, window, scrollTop() {}, toast() {}});
+let prompts = 0;
+// Substitute the entire authorization command. Never run real pkexec or capture tools.
+view._recorder = new Recorder((device, filter) => {
+    prompts++;
+    const args = authorizedCapture(device, filter, () => true);
+    return [home + '/tcpdump', ...args.slice(3)];
+});
 window.child = new Gtk.ScrolledWindow({hscrollbar_policy: Gtk.PolicyType.NEVER, child: view.actor});
 window.present();
 const read = path => new TextDecoder().decode(GLib.file_get_contents(path)[1]);
@@ -80,9 +88,41 @@ try {
         throw new Error('Capture is not private');
     if (!read(view._saved).endsWith('flushed\n'))
         throw new Error('Capture was not flushed');
+    if (prompts)
+        throw new Error('Unnecessary authorization for a syntax error or permitted capture');
     click('Recorder');
     await wait('recorder', () => find(view.actor, 'Start recording'));
     GLib.unlink(home + '/args');
+    GLib.file_set_contents(home + '/deny', 'cancel');
+    click('Start recording');
+    await wait('authentication cancelled', () => find(view.actor, 'Recording cancelled.'));
+    if (prompts !== 1 || GLib.file_test(view._recorder.path, GLib.FileTest.EXISTS))
+        throw new Error('Abandoned capture left a file or prompted more than once');
+    GLib.file_set_contents(home + '/deny', 'fail');
+    click('Start recording');
+    await wait('missing authentication agent', () => view._captureError?.includes('No authentication agent'));
+    GLib.file_set_contents(home + '/deny', 'wait');
+    click('Start recording');
+    await wait('waiting for authorization', () => find(view.actor, 'Waiting for authorization…'));
+    await wait('authorized recording', () => find(view.actor, '● Recording on enp4s0'));
+    const args = read(home + '/args').trim().split('\n');
+    if (prompts !== 3 || args[0] !== '-Z' || args[1] !== GLib.get_user_name() ||
+        args[args.indexOf('-i') + 1] !== 'enp4s0' || args.at(-1) !== view._filter.text)
+        throw new Error('Authorization changed capture parameters');
+    click('Stop recording');
+    await wait('authorized capture saved', () => view._saved?.endsWith('.pcap'));
+    if (read(view._saved) !== 'simulated capture\nflushed\n')
+        throw new Error('Capture pipe lost data');
+    GLib.unlink(home + '/args');
+    click('Start recording');
+    await wait('pending authorization', () => find(view.actor, 'Waiting for authorization…'));
+    view.cancelDetails();
+    await wait('stop during authorization', () => !view._recorder.active);
+    if (GLib.file_test(home + '/args', GLib.FileTest.EXISTS))
+        throw new Error('Started after leaving during authorization');
+    view.render();
+    await wait('recorder after cancellation', () => find(view.actor, 'Start recording'));
+    GLib.file_set_contents(home + '/deny', 'ok');
     click('Start recording');
     await wait('second capture', () => GLib.file_test(home + '/args', GLib.FileTest.EXISTS));
     view.cancelDetails();

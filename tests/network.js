@@ -2,7 +2,7 @@
 import Gio from 'gi://Gio';
 
 import {filterSockets, firewallCommand, interfaceSample, parseSockets} from '../extension/sources/network.js';
-import {captureArgs} from '../extension/sources/recorder.js';
+import {authorizedCapture, captureArgs} from '../extension/sources/recorder.js';
 
 function check(value, message) {
     if (!value)
@@ -36,4 +36,10 @@ for (const tool of ['tcpdump', 'dumpcap']) {
     check(args.includes('-p') && args.includes('-c') && args.includes('-s') && args[args.indexOf('-w') + 1] === '-',
         'Capture bounds or private output missing');
 }
+const authorized = authorizedCapture('any', filter, () => true);
+check(authorized.slice(0, 4).join(' ') === '/usr/bin/pkexec --disable-internal-agent /usr/bin/tcpdump -Z',
+    'Only authorize the system tcpdump');
+check(authorized.slice(5).join(' ') === captureArgs('tcpdump', 'any', filter).join(' '), 'Preserve capture bounds');
+check(!authorizedCapture('any', '', path => path !== '/usr/bin/pkexec'), 'Missing polkit');
+check(!authorizedCapture('any', '', path => path === '/usr/bin/pkexec'), 'Missing system tcpdump');
 print('✓ Network socket filtering, link rates and capture arguments');

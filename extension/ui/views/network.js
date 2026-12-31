@@ -186,7 +186,7 @@ export class NetworkView extends SourceView {
         this._recording.visible = this._recorder.active;
         clear(this._recording);
         if (this._recorder.active) {
-            this._recording.append(label(`● Recording on ${this._device.selected_item.string}`, 'error', {hexpand: true}));
+            this._recording.append(label(this._recorder.status ?? `● Recording on ${this._device.selected_item.string}`, 'error', {hexpand: true}));
             this._recording.append(button({label: 'Stop recording', styleClass: 'destructive-action',
                 onClick: () => this._recorder.stop()}));
         }
@@ -326,7 +326,10 @@ export class NetworkView extends SourceView {
         const tool = recorderTool();
         this._inputs.sensitive = !this._recorder.active;
         list.append(this._inputs);
+        if (this._captureError)
+            list.append(paragraph(this._captureError, 'warning'));
         const box = card('Packet recorder', tool || 'Unavailable');
+        box.append(paragraph('If capture access is denied, GNOME may ask you to authorize this recording with tcpdump.'));
         box.append(paragraph('Use a pcap filter such as “net 192.168.1.0/24 and tcp” or “udp port 53”. A blank filter records all traffic on the selected interface.'));
         box.append(paragraph(`Saves up to ${SNAPLEN} bytes per packet, including potentially sensitive data. Stops after ${MAX_SECONDS / 60} minutes, ${MAX_PACKETS.toLocaleString()} packets or when you leave Network.`));
         if (!tool)
@@ -334,9 +337,7 @@ export class NetworkView extends SourceView {
         else if (!this._recorder.active)
             box.append(button({label: 'Start recording', styleClass: 'suggested-action', onClick: () => this._record()}));
         list.append(box);
-        if (this._captureError)
-            list.append(paragraph(this._captureError, 'warning'));
-        const path = this._recorder.active ? this._recorder.path : this._saved;
+        const path = this._recorder.active && !this._recorder.status ? this._recorder.path : this._saved;
         if (path) {
             const file = Gio.File.new_for_path(path);
             list.append(paragraph(path));
@@ -350,13 +351,15 @@ export class NetworkView extends SourceView {
 
     async _record() {
         this._saved = this._captureError = null;
-        const done = this._recorder.record(this._device.selected_item.string, this._filter.text);
+        const done = this._recorder.record(this._device.selected_item.string, this._filter.text, () => {
+            if (this._active)
+                this.render();
+        });
         this.render();
         try {
             this._saved = await done;
         } catch (e) {
-            this._captureError = /permission|permitted|privilege/i.test(e.message)
-                ? 'Your account needs packet capture access. ' + e.message : e.message;
+            this._captureError = e.message;
         }
         if (this._active) {
             this.render();

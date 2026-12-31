@@ -14,6 +14,20 @@ case "${0##*/}" in
     nft) echo 'Permission denied' >&2; exit 1 ;;
     iptables-save) printf '%s\n' '*filter' '-A INPUT -i lo -j ACCEPT' 'COMMIT' ;;
     dumpcap|tcpdump)
+        if [ -e "$HOME/deny" ] && [ "$1" != "-Z" ]; then
+            echo "tcpdump: any: You don't have permission to perform this capture on that device" >&2
+            echo "(socket: Operation not permitted)" >&2
+            exit 1
+        fi
+        if [ "$1" = "-Z" ]; then
+            case "$(cat "$HOME/deny")" in
+                cancel) exit 126 ;;
+                fail) echo 'No authentication agent' >&2; exit 127 ;;
+                wait) sleep 0.4 ;;
+                ok) ;;
+                *) exit 2 ;;
+            esac
+        fi
         case "$*" in
             *bad-filter*) echo 'Invalid capture filter' >&2; exit 1 ;;
         esac

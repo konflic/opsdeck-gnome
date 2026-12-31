@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: MIT
-// Packet data goes directly from the capture tool to a private file. Only
-// diagnostic text enters GJS. Never elevate or invoke a shell for captures.
+// Only the desktop authentication agent handles credentials. OpsDeck owns
+// the private output file and receives binary packets over a pipe.
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
 import {which} from '../lib/subprocess.js';
 
+Gio._promisify(Gio.BufferedInputStream.prototype, 'fill_async');
+Gio._promisify(Gio.OutputStream.prototype, 'splice_async');
+
 export const MAX_SECONDS = 300;
 export const MAX_PACKETS = 50000;
 export const SNAPLEN = 256;
+const CLOSE_BOTH = Gio.OutputStreamSpliceFlags.CLOSE_SOURCE | Gio.OutputStreamSpliceFlags.CLOSE_TARGET;
 
 export function recorderTool() {
     return ['dumpcap', 'tcpdump'].find(name => which(name));
@@ -25,12 +29,26 @@ export function captureArgs(tool, device, filter) {
     throw new Error('Install dumpcap or tcpdump to record traffic.');
 }
 
+// Never pass an executable found via PATH to pkexec. tcpdump drops back to
+// the caller after opening the device, so the dashboard can still stop it.
+export function authorizedCapture(device, filter, executable = path => GLib.file_test(path, GLib.FileTest.IS_EXECUTABLE)) {
+    const tcpdump = ['/usr/bin/tcpdump', '/usr/sbin/tcpdump'].find(executable);
+    if (!tcpdump || !executable('/usr/bin/pkexec'))
+        return null;
+    return ['/usr/bin/pkexec', '--disable-internal-agent', tcpdump, '-Z', GLib.get_user_name(),
+        ...captureArgs('tcpdump', device, filter)];
+}
+
 export class Recorder {
+    constructor(authorize = authorizedCapture) {
+        this._authorize = authorize;
+    }
+
     get active() {
         return Boolean(this._proc);
     }
 
-    async record(device, filter) {
+    async record(device, filter, changed = () => {}) {
         if (this.active)
             throw new Error('A capture is already running.');
         const tool = recorderTool();
@@ -39,45 +57,86 @@ export class Recorder {
         if (GLib.mkdir_with_parents(dir, 0o700) < 0)
             throw new Error(`Cannot create ${dir}`);
         const stamp = GLib.DateTime.new_now_local().format('%Y%m%d-%H%M%S');
-        const ext = tool === 'dumpcap' ? 'pcapng' : 'pcap';
-        const path = `${dir}/${stamp}-${GLib.uuid_string_random().slice(0, 8)}.${ext}`;
-        const launcher = new Gio.SubprocessLauncher({flags: Gio.SubprocessFlags.STDERR_PIPE});
-        // Linux O_WRONLY | O_CREAT | O_EXCL. Never follow a pre-existing link.
-        const fd = GLib.open(path, 0o301, 0o600);
-        if (fd < 0)
-            throw new Error(`Cannot create ${path}`);
-        launcher.take_stdout_fd(fd);
-        try {
-            this._proc = launcher.spawnv([which(tool), ...args]);
-        } catch (e) {
-            GLib.unlink(path);
-            throw e;
-        } finally {
-            launcher.close();
-        }
-        this.path = path;
+        const base = `${dir}/${stamp}-${GLib.uuid_string_random().slice(0, 8)}`;
         this.stopping = false;
-        this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, MAX_SECONDS, () => {
-            this._timer = 0;
-            this.stop();
-            return GLib.SOURCE_REMOVE;
-        });
+        this.status = 'Starting capture…';
         try {
-            const [, stderr] = await this._proc.communicate_utf8_async(null, null);
-            if (!this._proc.get_successful())
-                throw new Error(stderr?.trim() || 'Capture stopped unexpectedly.');
-            return path;
+            const result = await this._capture([which(tool), ...args],
+                base + (tool === 'dumpcap' ? '.pcapng' : '.pcap'), changed);
+            if (result.ok)
+                return this.path;
+            const denied = /permission denied|don't have permission|operation not permitted|insufficient privileges/i;
+            if (this.stopping || !denied.test(result.error))
+                throw new Error(result.error);
+
+            const command = this._authorize(device, filter);
+            if (!command)
+                throw new Error('Capture access denied. One-time authorization requires pkexec and tcpdump.\n' + result.error);
+            this.status = 'Waiting for authorization…';
+            const retry = this._capture(command, base + '.pcap', changed);
+            changed();
+            const authorized = await retry;
+            if (authorized.ok)
+                return this.path;
+            if (authorized.status === 126 || this.stopping)
+                throw new Error('Recording cancelled.');
+            if (authorized.status === 127)
+                throw new Error('Could not authorize recording. Check your desktop authentication agent.\n' + authorized.error);
+            throw new Error(authorized.error);
+        } finally {
+            this.status = null;
+        }
+    }
+
+    async _capture(argv, path, changed) {
+        const file = Gio.File.new_for_path(path);
+        const output = file.create(Gio.FileCreateFlags.PRIVATE, null);
+        this.path = path;
+        const launcher = new Gio.SubprocessLauncher({
+            flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE,
+        });
+        launcher.setenv('LC_ALL', 'C', true);
+        try {
+            const proc = this._proc = launcher.spawnv(argv);
+            this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, MAX_SECONDS, () => {
+                this._timer = 0;
+                this.stop();
+                return GLib.SOURCE_REMOVE;
+            });
+            const stderr = Gio.MemoryOutputStream.new_resizable();
+            const packets = new Gio.BufferedInputStream({base_stream: proc.get_stdout_pipe()});
+            // Drain diagnostics concurrently, including while polkit is waiting.
+            const copyPackets = async () => {
+                if (await packets.fill_async(1, GLib.PRIORITY_DEFAULT, null) && !this.stopping) {
+                    this.status = null;
+                    changed();
+                }
+                return output.splice_async(packets, CLOSE_BOTH, GLib.PRIORITY_DEFAULT, null);
+            };
+            const [size] = await Promise.all([
+                copyPackets(),
+                stderr.splice_async(proc.get_stderr_pipe(), CLOSE_BOTH, GLib.PRIORITY_DEFAULT, null),
+                proc.wait_async(null),
+            ]);
+            if (proc.get_successful() && size > 0)
+                return {ok: true};
+            const error = new TextDecoder().decode(stderr.steal_as_bytes().get_data()).trim() ||
+                (this.stopping ? 'Recording cancelled.' : 'Capture ended without data.');
+            if (size > 0)
+                throw new Error(`${error}\nPartial capture: ${path}`);
+            return {ok: false, error, status: proc.get_if_exited() ? proc.get_exit_status() : -1};
         } catch (e) {
-            const file = Gio.File.new_for_path(path);
-            if (file.query_info('standard::size', Gio.FileQueryInfoFlags.NONE, null).get_size() === 0)
-                GLib.unlink(path);
-            else
-                throw new Error(`${e.message}\nPartial capture: ${path}`);
+            this._proc?.force_exit();
             throw e;
         } finally {
             if (this._timer)
                 GLib.source_remove(this._timer);
+            this._timer = 0;
             this._proc = null;
+            if (!output.is_closed())
+                output.close(null);
+            if (file.query_info('standard::size', Gio.FileQueryInfoFlags.NONE, null).get_size() === 0)
+                GLib.unlink(path);
         }
     }
 

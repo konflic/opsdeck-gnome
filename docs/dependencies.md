@@ -19,7 +19,7 @@ OpsDeck checks local tools when it starts and when you open, refocus or refresh 
 | System | Linux procfs, sysfs and filesystem queries. GNOME reports media changes. The standard `lsblk` tool from util-linux adds USB labels, physical capacity and unmounted drives. NVIDIA readings use `nvidia-smi` when available and the GPU is awake. |
 | CPU | `ps` from procps. Without `top`, the view uses lifetime CPU averages. |
 | Logs | `journalctl` from systemd. The GTK dashboard reads summaries on demand. Each live text window follows its source with your existing journal permissions. |
-| Network | `ss` and `ip` from iproute2. Firewall views use the selected local tool from nftables, iptables, UFW or firewalld. Optional `pkexec` enables a one-time authorized read. Recording uses `dumpcap` or `tcpdump` with existing capture permissions. |
+| Network | `ss` and `ip` from iproute2. Firewall views use the selected local tool from nftables, iptables, UFW or firewalld. Optional `pkexec` enables a one-time authorized read. Recording first uses `dumpcap` or `tcpdump` with existing permissions. A permission denial can trigger one retry through system `pkexec`, `tcpdump` and a desktop authentication agent. |
 | Ports | `ss` from iproute2. |
 | SSH | `who` for incoming sessions, `ss` for outgoing connections. Hosts and Keys use system Python 3 and its standard library. Install `openssh-client` for `ssh` and `ssh-keygen`. Connecting and generating keys use a terminal. |
 | Process actions | `kill` and `pkill` from procps. |

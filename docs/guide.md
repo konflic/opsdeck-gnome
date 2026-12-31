@@ -54,7 +54,9 @@ The dashboard sees the current network namespace. The OS may hide process owners
 
 ### Optional packet recording
 
-In **Network → Recorder**, choose an interface or `any`, review the capture filter, then select **Start recording**. Activity searches do not limit the recording. Use [pcap capture filters](https://www.wireshark.org/docs/man-pages/pcap-filter.html) such as `udp port 53` or `net 192.168.1.0/24 and tcp`. A blank filter includes all traffic visible to the selected interface. Capture requires existing permissions and never starts automatically.
+In **Network → Recorder**, choose an interface or `any`, review the capture filter, then select **Start recording**. Activity searches do not limit the recording. Use [pcap capture filters](https://www.wireshark.org/docs/man-pages/pcap-filter.html) such as `udp port 53` or `net 192.168.1.0/24 and tcp`. A blank filter includes all traffic visible to the selected interface. Recording only starts on request.
+
+OpsDeck tries your regular account first. If capture access is denied and system `tcpdump` and `pkexec` are available, GNOME asks you to authorize a single recording. Enter your password only in the system dialog. The retry uses the same interface and filter and writes a pcap file. Cancelling returns you to the recorder without changing your permissions. If authorization fails, check the message above the recorder controls.
 
 **Stop recording** remains available across the Network pages. Leaving Network, closing the dashboard, reaching 50,000 packets or running for five minutes ends the recording. Each packet is truncated to 256 bytes and can still contain sensitive data. **Open captures folder** shows the private files in `$XDG_DATA_HOME/opsdeck/captures` (usually `~/.local/share/opsdeck/captures`). Open them in Wireshark and delete them when finished. OpsDeck prefers [dumpcap](https://www.wireshark.org/docs/man-pages/dumpcap.html) for pcapng and uses tcpdump for pcap when dumpcap is unavailable.
 
