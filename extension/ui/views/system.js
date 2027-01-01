@@ -9,6 +9,7 @@ import {formatDuration, usageLevel} from '../../lib/format.js';
 import {formatBytes, formatRate} from '../../lib/procfs.js';
 import {card, coreStrip, hbox, label, sparkline, usageBar, vbox} from '../widgets.js';
 import {SourceView} from './base.js';
+import {DiskAnalyzer} from './diskAnalyzer.js';
 
 const pct = v => `${Math.round(v)}%`;
 
@@ -19,6 +20,11 @@ export class SystemView extends SourceView {
 
     showToolbar() {
         return false;
+    }
+
+    cancelDetails() {
+        super.cancelDetails();
+        this._analyzer?.window.close();
     }
 
     build(list, d) {
@@ -70,15 +76,23 @@ export class SystemView extends SourceView {
         const disks = new Gtk.FlowBox({selection_mode: Gtk.SelectionMode.NONE, homogeneous: true,
             min_children_per_line: 1, column_spacing: 10, row_spacing: 10, halign: Gtk.Align.START,
             css_classes: ['opsdeck-disks']});
-        for (const disk of details.disks)
-            disks.append(this._diskTile(disk));
+        for (const disk of details.disks) {
+            const {kind, model, capacity, device, fstype, mount} = disk;
+            const description = [kind, model, capacity && formatBytes(capacity), device, fstype, mount].filter(Boolean);
+            const open = new Gtk.Button({child: this._diskTile(disk), css_classes: ['flat', 'opsdeck-disk-button'],
+                tooltip_text: `Open disk analyzer · ${description.join(' · ')}`});
+            open.connect('clicked', () => {
+                this._analyzer ??= new DiskAnalyzer(this.ctx.window, disk, () => { this._analyzer = null; });
+                this._analyzer.window.present();
+            });
+            disks.append(open);
+        }
         list.append(disks);
     }
 
-    _diskTile({mount, device, fstype, pct: percent, used, free, size, kind, name, model, capacity, readOnly}) {
-        const description = [kind, model, capacity && formatBytes(capacity), device, fstype, mount].filter(Boolean);
+    _diskTile({mount, device, fstype, pct: percent, used, free, size, kind, name, capacity, readOnly}) {
         const tile = vbox({spacing: 4, css_classes: ['card', 'opsdeck-disk'],
-            halign: Gtk.Align.START, valign: Gtk.Align.START, tooltip_text: description.join(' · ')});
+            halign: Gtk.Align.START, valign: Gtk.Align.START});
         const head = hbox();
         head.append(label(name || mount || device, 'opsdeck-row-title', {hexpand: true, max_width_chars: 12}));
         const usageKnown = mount && !readOnly && Number.isFinite(percent);

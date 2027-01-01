@@ -59,3 +59,8 @@
 .log-footer { margin: 6px 12px; }
 
 .panel-setting { padding: 6px 12px; }
+
+.opsdeck-disk-button { padding: 0; border-radius: 12px; font-weight: normal; }
+.opsdeck-disk-button:hover .opsdeck-disk { box-shadow: 0 0 0 2px @accent_color; }
+.disk-entry { padding: 10px 12px; border-radius: 10px; font-weight: normal; }
+.disk-entry:hover { background: alpha(@accent_color, 0.09); }

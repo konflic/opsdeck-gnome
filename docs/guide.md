@@ -21,6 +21,18 @@ The panel can show CPU usage, memory usage or CPU temperature. The System view s
 
 ![System and disk tiles in dark mode](screenshots/system-dark.png)
 
+### Disk Space Analyzer
+
+Click a disk in **System** to see its capacity. Only **Analyze** starts a scan. Mount an unmounted disk first, then reopen it from System. Choose **Cancel** or close the window to stop. Results stay in memory until you analyze again or close the window.
+
+![Folder sizes and shares on a sample disk](screenshots/disk-analyzer.png)
+
+- **Folders** shows each folder’s share of the measured space. Click a folder to explore it and use the up arrow to return. **Files here** counts files directly in this folder. The chart keeps the 4,096 largest folders and combines the rest under **Other folders**.
+- **Large Files** lists up to 100 files by allocated space. Copy a full path to locate a file.
+- **Duplicates** compares files of the same size by content. The default minimum is 1 MiB. Choose 10 MiB, **All sizes** or **Skip** before analyzing. You can browse folders and files while the check runs. Expand a group to see up to 20 paths. Extra bytes reflect file lengths and can differ from the space that deleting copies would free.
+
+The scan runs locally with your permissions. It skips nested mounts and symbolic links, counts hard links once and never deletes files. Measured totals can differ from disk usage because of inaccessible folders, filesystem overhead and shared blocks. Duplicate checks consider up to 100,000 of the largest eligible files with allocated space and show the 50 groups with the most extra bytes.
+
 ## Logs
 
 Open **Logs** for a snapshot of the current boot. Each source shows the latest activity and counts of warnings and errors among up to 50 recent records. Errors include critical and more severe messages. Sources may overlap. Use the header refresh button to update the snapshot.

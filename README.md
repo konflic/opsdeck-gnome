@@ -11,6 +11,10 @@ Monitor your system, follow live logs, and manage containers and packages from t
   <img src="docs/screenshots/system.png" alt="OpsDeck showing CPU and network activity, memory, GPU usage and three disk tiles">
 </picture>
 
+## What’s new in [1.16.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.16.0)
+
+Click a disk in **System** and choose **Analyze** to [explore its folders](docs/guide.md#disk-space-analyzer), find large files and compare duplicates. Opening or refreshing System never starts a scan.
+
 ## What’s new in [1.15.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.15.0)
 
 Open [Network → Viewer](docs/guide.md#viewing-captures) to search local PCAP, PCAPNG and HAR files. Filter packets by protocol, address or port and expand a packet to inspect its bytes. You can also open a recording directly from **Recorder**.
@@ -111,7 +115,7 @@ System detects USB drives as you plug them in. CPU and APT keep your place durin
 
 ## Install
 
-[Download the 1.15.0 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.15.0.zip), extract it, and run this in the extracted folder.
+[Download the 1.16.0 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.16.0.zip), extract it, and run this in the extracted folder.
 
 ```sh
 sh install.sh
@@ -131,7 +135,7 @@ Click the indicator on any monitor to bring the dashboard there. Choose modules 
 
 | View | What you can do |
 | --- | --- |
-| [System](docs/screenshots/system.png) · [CPU](docs/screenshots/cpu.png) | Check disk space and sort processes by CPU or memory. |
+| [System](docs/screenshots/system.png) · [CPU](docs/screenshots/cpu.png) | [Analyze disk space](docs/guide.md#disk-space-analyzer) and sort processes by CPU or memory. |
 | [Logs](docs/screenshots/logs.png) | Compare recent activity and open [live text streams](docs/screenshots/stream.png) with independent filters. |
 | [Network](docs/guide.md#network) | Filter connections, check interfaces, routes and firewall rules, record packets and inspect PCAP, PCAPNG and HAR files. |
 | [Ports](docs/screenshots/ports.png) · [SSH](docs/guide.md#ports-and-ssh) | Inspect listeners and tunnels, connect to SSH hosts, edit aliases and manage key pairs. |

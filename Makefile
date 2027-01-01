@@ -17,6 +17,7 @@ test: pack test-kubernetes
 	python3 -IB tests/ssh_files.py
 	gjs -m tests/run.js
 	python3 -IB tests/capture.py
+	python3 -IB tests/disk.py
 	gjs -m tests/network.js
 	gjs -m tests/logs.js
 	gjs -m tests/autostart.js
@@ -103,3 +104,13 @@ test-network-window:
 	XDG_CACHE_HOME="$$d/cache" XDG_RUNTIME_DIR="$$d" GSETTINGS_BACKEND=memory \
 	GDK_BACKEND=x11 GTK_A11Y=none GIO_USE_VFS=local DBUS_SESSION_BUS_ADDRESS=disabled: \
 	G_DEBUG=fatal-criticals GSK_RENDERER=cairo timeout 20s xvfb-run -a gjs -m tests/network-window.js
+
+.PHONY: test-disk-window
+test-disk-window:
+	@set -e; d=$$(mktemp -d); trap 'rm -rf "$$d"' EXIT; \
+	cp -R extension "$$d/"; mkdir "$$d/tests"; cp tests/disk-window.js "$$d/tests/"; \
+	mv "$$d/extension/sources/disk.py" "$$d/extension/sources/worker.py"; \
+	cp tests/fixtures/disk.py "$$d/extension/sources/"; \
+	HOME="$$d" OPSDECK_DISK_TEST="$$d" XDG_RUNTIME_DIR="$$d" GSETTINGS_BACKEND=memory \
+	GDK_BACKEND=x11 GTK_A11Y=none GIO_USE_VFS=local DBUS_SESSION_BUS_ADDRESS=disabled: \
+	G_DEBUG=fatal-criticals GSK_RENDERER=cairo timeout 15s xvfb-run -a gjs -m "$$d/tests/disk-window.js"
