@@ -92,6 +92,55 @@ try {
         throw new Error('Unnecessary authorization for a syntax error or permitted capture');
     click('Recorder');
     await wait('recorder', () => find(view.actor, 'Start recording'));
+    // Replace the simulated recorder output with a short Ethernet PCAP.
+    const packet = 'd4c3b2a10200040000000000000000000001000001000000' +
+        '01000000000000002a0000002a000000' +
+        '00000000000000000000000008004500001c0000000040110000c0000201c0000202c001003500080000';
+    GLib.file_set_contents(view._saved, Uint8Array.from(packet.match(/../g), byte => parseInt(byte, 16)));
+    click('View capture');
+    const viewer = view._viewer;
+    await wait('packet', () => find(viewer.actor, '192.0.2.1:49153  →  192.0.2.2:53'));
+    if (view._timer || view._request || view._tab !== 'Viewer')
+        throw new Error('Viewing a file started polling');
+    viewer._entry.text = 'udp port:5';
+    if (find(viewer.actor, '#1'))
+        throw new Error('Partial port match in capture');
+    viewer._entry.text = 'udp port:53 #1';
+    viewer._list.get_last_child().get_first_child().emit('clicked');
+    if (!find(viewer.actor, '42 of 42 bytes captured'))
+        throw new Error('Missing expanded packet');
+    click('Open file…');
+    viewer._chooser.emit('response', Gtk.ResponseType.CANCEL);
+    if (!viewer._data?.rows || viewer._chooser)
+        throw new Error('Chooser cancellation lost the capture');
+    const har = Gio.File.new_for_path(home + '/test.har');
+    const entries = Array.from({length: 41}, (_, i) => ({
+        request: {method: 'GET', url: `https://example.test/${i}?secret=1`},
+        response: {status: i === 40 ? 404 : 200}, timings: {wait: 4},
+    }));
+    GLib.file_set_contents(har.get_path(), JSON.stringify({log: {entries}}));
+    viewer.open(har);
+    await wait('HAR', () => find(viewer.actor, '1–40 of 41 requests'));
+    click('Next');
+    if (!find(viewer.actor, 'GET https://example.test/40'))
+        throw new Error('HAR paging or URL redaction failed');
+    viewer._entry.text = 'get status:404';
+    if (!find(viewer.actor, '1 of 41 requests') || !find(viewer.actor, '#41'))
+        throw new Error('HAR search did not reset paging or preserve request numbers');
+    viewer._list.get_last_child().get_first_child().emit('clicked');
+    if (!find(viewer.actor, 'wait 4 ms'))
+        throw new Error('Missing request timing');
+    GLib.file_set_contents(har.get_path(), 'malformed');
+    await view.refresh();
+    if (!viewer._data.error || find(viewer.actor, '#41'))
+        throw new Error('Refresh left stale HAR data');
+    click('Close');
+    viewer.open(har);
+    const pending = viewer._request;
+    click('Recorder');
+    if (!pending.is_cancelled() || viewer._file || viewer._data)
+        throw new Error('Viewer did not release its file');
+    await wait('recorder after viewing', () => find(view.actor, 'Start recording'));
     GLib.unlink(home + '/args');
     GLib.file_set_contents(home + '/deny', 'cancel');
     click('Start recording');
@@ -129,7 +178,7 @@ try {
     await wait('stop on leave', () => !view._recorder.active);
     if (view._timer || view._request)
         throw new Error('Background poll after leaving Network');
-    print('✓ Network GTK filtering, firewall access, recorder and cleanup');
+    print('✓ Network GTK filtering, firewall access, recorder, file viewer and cleanup');
 } finally {
     view.cancelDetails();
     window.destroy();

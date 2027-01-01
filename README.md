@@ -11,6 +11,12 @@ Monitor your system, follow live logs, and manage containers and packages from t
   <img src="docs/screenshots/system.png" alt="OpsDeck showing CPU and network activity, memory, GPU usage and three disk tiles">
 </picture>
 
+## What’s new in [1.15.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.15.0)
+
+Open [Network → Viewer](docs/guide.md#viewing-captures) to search local PCAP, PCAPNG and HAR files. Filter packets by protocol, address or port and expand a packet to inspect its bytes. You can also open a recording directly from **Recorder**.
+
+In [Docker](docs/guide.md#docker-terminals-and-images), expand a container, image or volume to **Inspect** its JSON or **Remove** it. The toolbar’s **Prune** action cleans up unused resources across the active Docker context, keeps volumes and reports the space reclaimed.
+
 ## What’s new in [1.14.6](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.14.6)
 
 Changing **Horizontal padding** in **Settings → General → Status Area** now updates the spacing around tray icons and status buttons immediately on both the GNOME and OpsDeck panels.
@@ -47,7 +53,7 @@ Appearance now watches standard theme folders. Local installation replaces Disco
 
 Open [Network](docs/guide.md#network) to filter live connections by process, port or subnet. See which TCP connections are moving data, check interface rates and routes, and inspect local firewall rules.
 
-The optional **Recorder** saves filtered captures for Wireshark using an available `dumpcap` or `tcpdump`. Recording requires existing capture permissions and stops when you leave Network.
+The optional **Recorder** saves filtered captures with `dumpcap` or `tcpdump` and stops when you leave Network.
 
 ## What’s new in [1.12.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.12.0)
 
@@ -105,7 +111,7 @@ System detects USB drives as you plug them in. CPU and APT keep your place durin
 
 ## Install
 
-[Download the 1.14.6 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.14.6.zip), extract it, and run this in the extracted folder.
+[Download the 1.15.0 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.15.0.zip), extract it, and run this in the extracted folder.
 
 ```sh
 sh install.sh
@@ -127,9 +133,9 @@ Click the indicator on any monitor to bring the dashboard there. Choose modules 
 | --- | --- |
 | [System](docs/screenshots/system.png) · [CPU](docs/screenshots/cpu.png) | Check disk space and sort processes by CPU or memory. |
 | [Logs](docs/screenshots/logs.png) | Compare recent activity and open [live text streams](docs/screenshots/stream.png) with independent filters. |
-| [Network](docs/guide.md#network) | Filter live connections, check interface rates, routes and firewall rules, and optionally record packets for Wireshark. |
+| [Network](docs/guide.md#network) | Filter connections, check interfaces, routes and firewall rules, record packets and inspect PCAP, PCAPNG and HAR files. |
 | [Ports](docs/screenshots/ports.png) · [SSH](docs/guide.md#ports-and-ssh) | Inspect listeners and tunnels, connect to SSH hosts, edit aliases and manage key pairs. |
-| [Docker](docs/screenshots/docker.png) | [Start a container](docs/screenshots/run.png), follow logs, remove [images](docs/screenshots/images.png) or inspect [volumes](docs/screenshots/volumes.png). |
+| [Docker](docs/screenshots/docker.png) | [Start a container](docs/screenshots/run.png), follow logs, inspect or remove containers, [images](docs/screenshots/images.png) and [volumes](docs/screenshots/volumes.png), or [prune unused resources](docs/guide.md#docker-terminals-and-images). |
 | [Kubernetes](docs/guide.md#kubernetes) | Check cluster reachability, node counts and identity with local `kubectl`. Move individual kubeconfigs to Trash or clean up unreachable ones together. |
 | [APT](docs/screenshots/apt.png) · [Flatpak](docs/screenshots/flatpak.png) | Explore dependencies and [repositories](docs/screenshots/sources.png), or purge Flatpak apps and their data. |
 | [Appearance](docs/guide.md#appearance) | Preview and install themes, customize icons, cursors, wallpapers and fonts, and switch between profiles. |

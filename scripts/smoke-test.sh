@@ -61,8 +61,15 @@ if [ "$1" = stats ]; then
     echo '{"ID":"aaaaaaaaaaaa","CPUPerc":"2%","MemUsage":"12MiB / 1024MiB","MemPerc":"1%"}'
 elif [ "$1 $2" = "image ls" ]; then
     echo '{"ID":"sha256:1111111111111111111111111111111111111111111111111111111111111111","Repository":"sample","Tag":"latest","Digest":"<none>"}'
+elif [ "$*" = "context show" ]; then
+    echo smoke
+elif [ "$2" = inspect ]; then
+    printf '[{"Kind":"%s","Target":"%s"}]\n' "$1" "$4"
 elif [ "$1" != ps ]; then
     echo "$*" >> "$HOME/docker.log"
+    if [ "$*" = "system prune --force" ]; then
+        echo 'Total reclaimed space: 123MB'
+    fi
 fi
 MOCK
 cat > "$HOME/bin/xdg-terminal-exec" <<'MOCK'

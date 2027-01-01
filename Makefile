@@ -16,6 +16,7 @@ test: pack test-kubernetes
 	GSETTINGS_BACKEND=memory gjs -m tests/appearance.js
 	python3 -IB tests/ssh_files.py
 	gjs -m tests/run.js
+	python3 -IB tests/capture.py
 	gjs -m tests/network.js
 	gjs -m tests/logs.js
 	gjs -m tests/autostart.js

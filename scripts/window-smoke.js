@@ -3,6 +3,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
+import {which} from '../lib/subprocess.js';
 import {runWindow} from './application.js';
 
 const sleep = ms => new Promise(resolve => {
@@ -326,9 +327,40 @@ async function exercise({window, deck, hub, settings}) {
     await sleep(150);
     check(find(ssh._list, w => w instanceof Gtk.Button && w.label === 'End?'), 'SSH confirmation missing');
     const docker = await select('docker');
+    check(which('docker') === GLib.get_home_dir() + '/bin/docker', 'Expected mock Docker');
     const dialog = () => [...Gtk.Window.get_toplevels()].find(w => w.transient_for === window);
     const dockerLog = GLib.build_filenamev([GLib.get_home_dir(), 'docker.log']);
     const commands = () => new TextDecoder().decode(GLib.file_get_contents(dockerLog)[1]).trim().split('\n');
+    const inspect = async (row, kind, target) => {
+        click(row, 'Inspect');
+        const viewer = dialog();
+        const text = find(viewer, w => w instanceof Gtk.TextView);
+        // Let the compositor finish mapping the viewer before closing it.
+        await sleep(250);
+        for (let tries = 0; tries < 40 && text.buffer.text === 'Loading…'; tries++)
+            await sleep(50);
+        const [result] = JSON.parse(text.buffer.text);
+        check(!text.editable && result.Kind === kind && result.Target === target, `Wrong ${kind} inspection`);
+        check(find(viewer, w => w.label === 'Copy JSON')?.sensitive, 'Missing JSON copy');
+        viewer.close();
+        await sleep(250);
+    };
+    const destructive = async (parent, action, target, expected) => {
+        const count = commands().length;
+        for (const response of ['cancel', 'confirm']) {
+            click(parent(), action);
+            const prompt = dialog();
+            await sleep(250);
+            for (let tries = 0; tries < 40 && !prompt.get_response_enabled('confirm'); tries++)
+                await sleep(50);
+            check(prompt.default_response === 'cancel' && prompt.body.includes('smoke') &&
+                prompt.body.includes(target), `Unsafe ${action} prompt for ${target}`);
+            prompt.response(response);
+            await sleep(250);
+            check(commands().length === count + Number(response === 'confirm'), `Unexpected ${action} on ${response}`);
+        }
+        check(commands().at(-1) === expected, `Unexpected Docker command: ${commands().at(-1)}`);
+    };
     const statsLog = GLib.build_filenamev([GLib.get_home_dir(), 'stats.log']);
     check(!calls.docker.length && !GLib.file_test(statsLog, GLib.FileTest.EXISTS), 'Docker stats loaded early');
     expand(docker);
@@ -343,6 +375,17 @@ async function exercise({window, deck, hub, settings}) {
     await sleep(300);
     check(commands()[0] === 'terminal attach --sig-proxy=false aaaaaaaaaaaa' &&
         commands()[1] === 'terminal start --attach --interactive bbbbbbbbbbbb', `Docker terminal args: ${JSON.stringify(commands())}`);
+    check(find(rows(docker)[0], w => w instanceof Gtk.Button && w.label === 'Remove')?.sensitive === false,
+        'Running container removal enabled');
+    await inspect(rows(docker)[0], 'container', 'aaaaaaaaaaaa');
+    await destructive(() => rows(docker)[1], 'Remove', 'stopped', 'container rm -- bbbbbbbbbbbb');
+    // Check the prune result before image actions queue their own notifications.
+    docker._entry.set_text('missing');
+    await destructive(() => docker._toolbar, 'Prune', 'stopped containers', 'system prune --force');
+    const summary = () => find(deck._overlay, w => w.label === 'Total reclaimed space: 123MB');
+    for (let tries = 0; tries < 40 && !summary(); tries++)
+        await sleep(50);
+    check(summary(), 'Missing prune summary');
     for (const [section, title] of [['images', 'sample:latest'], ['volumes', 'demo_data']]) {
         docker._buttons[section].emit('clicked');
         await sleep(300);
@@ -356,30 +399,27 @@ async function exercise({window, deck, hub, settings}) {
         expand(docker);
         check(find(docker._list, w => w instanceof Gtk.Label && w.label === title), `Missing ${section}`);
         if (section === 'images') {
-            click(docker._list, 'Purge');
-            dialog().response('cancel');
-            await sleep(200);
-            check(commands().length === 2, 'Cancelled image purge ran');
             const image = 'sha256:' + '1'.repeat(64);
+            await inspect(docker._list, 'image', image);
             click(docker._list, 'Start container');
             dialog().response('start');
             await sleep(400);
-            check(commands()[2] === `run --pull=never --detach ${image}`, 'Detached run failed');
+            check(commands().at(-1) === `run --pull=never --detach ${image}`, 'Detached run failed');
             click(docker._list, 'Start container');
             find(dialog(), w => w instanceof Gtk.CheckButton).active = true;
             find(dialog(), w => w instanceof Gtk.Entry).text = 'echo "hello world"';
             dialog().response('start');
             await sleep(400);
-            check(commands()[3] === `terminal run --pull=never -it ${image} echo hello world`, 'Interactive run failed');
-            click(docker._list, 'Purge');
-            dialog().response('purge');
-            await sleep(400);
-            check(commands()[4] === 'image rm --no-prune -- sample:latest', `Image purge target failed: ${JSON.stringify(commands())}`);
-            console.log('SMOKE mock Docker attach, interactive start, image runs and confirmed purge passed');
+            check(commands().at(-1) === `terminal run --pull=never -it ${image} echo hello world`, 'Interactive run failed');
+            await destructive(() => docker._list, 'Remove', title, 'image rm --no-prune -- sample:latest');
+        } else {
+            await inspect(docker._list, 'volume', title);
+            await destructive(() => docker._list, 'Remove', title, 'volume rm -- demo_data');
         }
         docker._entry.set_text('missing');
         check(rows(docker).length === 0, 'Docker filter failed');
     }
+    console.log('SMOKE mock Docker attach, image runs, inspect, confirmed removal and prune passed');
     docker._buttons.containers.emit('clicked');
     await sleep(300);
     check(hub.state.docker.details === null && calls.docker.every(id => id === 'aaaaaaaaaaaa'), 'Unscoped stats');

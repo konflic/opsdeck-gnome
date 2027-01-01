@@ -213,7 +213,8 @@ export class Deck {
         this._renderSoon();
         try {
             const result = await fn();
-            if (!this._scope.disposed && (!result.ok || id === 'flatpak' || key.startsWith('docker:image:')))
+            if (!this._scope.disposed && (!result.ok || id === 'flatpak' ||
+                key.startsWith('docker:image:') || key === 'docker:prune'))
                 this._overlay.add_toast(new Adw.Toast({title: result.message}));
         } catch (e) {
             if (!(e instanceof CancelledError) && !this._scope.disposed)

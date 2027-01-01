@@ -58,7 +58,16 @@ In **Network → Recorder**, choose an interface or `any`, review the capture fi
 
 OpsDeck tries your regular account first. If capture access is denied and system `tcpdump` and `pkexec` are available, GNOME asks you to authorize a single recording. Enter your password only in the system dialog. The retry uses the same interface and filter and writes a pcap file. Cancelling returns you to the recorder without changing your permissions. If authorization fails, check the message above the recorder controls.
 
-**Stop recording** remains available across the Network pages. Leaving Network, closing the dashboard, reaching 50,000 packets or running for five minutes ends the recording. Each packet is truncated to 256 bytes and can still contain sensitive data. **Open captures folder** shows the private files in `$XDG_DATA_HOME/opsdeck/captures` (usually `~/.local/share/opsdeck/captures`). Open them in Wireshark and delete them when finished. OpsDeck prefers [dumpcap](https://www.wireshark.org/docs/man-pages/dumpcap.html) for pcapng and uses tcpdump for pcap when dumpcap is unavailable.
+**Stop recording** remains available across the Network pages. Leaving Network, closing the dashboard, reaching 50,000 packets or running for five minutes ends the recording. Each packet is truncated to 256 bytes and can still contain sensitive data. Choose **View capture** after recording or **Open captures folder** to find the private files in `$XDG_DATA_HOME/opsdeck/captures` (usually `~/.local/share/opsdeck/captures`). OpsDeck prefers [dumpcap](https://www.wireshark.org/docs/man-pages/dumpcap.html) for pcapng and uses tcpdump for pcap when dumpcap is unavailable.
+
+### Viewing captures
+
+Choose **Network → Viewer → Open file…** to read a local file up to 32 MiB. The viewer reads up to 50,000 entries and shows 40 per page. Search covers all loaded entries. Combine terms with spaces or use `#41` to find the original packet or request number.
+
+- **PCAP and PCAPNG** show packet times in UTC, protocols, endpoints and lengths. Try `tcp port:443 syn` or an IP address. Expand a packet for the captured length and a hex and ASCII preview of the first 128 bytes. These bytes can include sensitive data. Unrecognized link types still have a byte preview.
+- **HAR** shows HTTP methods, URLs, response status, duration and content size. Try `get status:404` or a hostname. Expand a request for server, content type and timing details when available. OpsDeck omits URL credentials, queries, fragments, headers and bodies. Paths can still contain private information.
+
+**Copy summary** copies the displayed summary without the byte preview. **Refresh** rereads the file. **Close** or leaving Viewer clears the results and leaves the file on disk.
 
 ## Ports and SSH
 
@@ -84,7 +93,9 @@ Choose **New key** to generate an Ed25519 pair. Enter the passphrase in the term
 
 - **Shell** opens a new interactive shell in a running container. **Attach** connects to its main process. **Start interactively** starts a stopped container with input and output attached. Input depends on its original stdin and TTY configuration. Interrupting the main process can stop the container.
 - In **Images**, choose **Start container** for a background run or check **Run interactively in a terminal**. The optional command replaces the image command. Arguments support quotes and run inside the container. OpsDeck uses the selected image ID in the active Docker context and never pulls a replacement.
-- **Purge** asks for confirmation, rechecks the reference and removes only the selected tag, digest or untagged ID. Docker can retain shared layers or refuse removal of an image in use. OpsDeck never forces removal or prunes parents.
+- Expand a container, image or volume and choose **Inspect** to view its Docker JSON. The output can include secrets such as environment variables. **Copy JSON** puts the entire result on the clipboard, where clipboard history may retain it.
+- **Remove** asks for confirmation and shows the active Docker context, which may be remote. Stop a container before removing it. Removal deletes its writable layer and keeps its volumes. For images, OpsDeck rechecks the tag, digest or untagged ID and leaves parent images alone. Removing a volume permanently deletes its data. Docker refuses to remove volumes in use.
+- **Prune** in the toolbar runs the default `docker system prune` after confirmation. It removes all stopped containers, unused networks, dangling images and unused build cache across the active context, even when filters hide items. It keeps volumes and reports the space reclaimed.
 
 ![Starting a new interactive container](screenshots/run.png)
 

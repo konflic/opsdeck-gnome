@@ -11,12 +11,14 @@ import {fetchFirewall, fetchNetwork, filterSockets, firewallCommand, firewallNam
 import {MAX_PACKETS, MAX_SECONDS, Recorder, recorderTool, SNAPLEN} from '../../sources/recorder.js';
 import {banner, button, card, chip, clear, copyButton, emptyState, hbox, label, sparkline, vbox} from '../widgets.js';
 import {SourceView} from './base.js';
+import {CaptureViewer} from './capture.js';
 
 const TABS = {
     Activity: 'Process, PID, state, IP, CIDR or port:443',
     Interfaces: 'Interface, address, route or DNS',
     Firewall: 'Find a rule or chain',
     Recorder: '',
+    Viewer: '',
 };
 
 function paragraph(text, style = 'opsdeck-meta') {
@@ -66,11 +68,22 @@ export class NetworkView extends SourceView {
         this._inputs.append(this._filter);
         this._recording = hbox();
         this.actor.insert_child_after(this._recording, tabs);
+        this._viewer = new CaptureViewer(ctx);
+        this.actor.append(this._viewer.actor);
+    }
+
+    focusSearch() {
+        if (this._tab === 'Viewer')
+            this._viewer.focusSearch();
+        else
+            super.focusSearch();
     }
 
     _select(name) {
         if (name === this._tab)
             return;
+        if (this._tab === 'Viewer')
+            this._viewer.cancelDetails();
         this._tab = name;
         this._entry.placeholder_text = TABS[name];
         this.ctx.scrollTop();
@@ -88,6 +101,8 @@ export class NetworkView extends SourceView {
         super.cancelDetails();
         this._cancel();
         this._recorder.stop();
+        this._viewer.cancelDetails();
+        this._viewer.actor.visible = false;
         this._active = false;
         this._data = this._rows = this._history = null;
         this._expanded.clear();
@@ -106,6 +121,8 @@ export class NetworkView extends SourceView {
     async refresh(admin = false) {
         if (!this._active || this._request)
             return;
+        if (this._tab === 'Viewer')
+            return this._viewer.refresh();
         this._timer = this.ctx.scope.clear(this._timer);
         const request = this._request = new Gio.Cancellable();
         const name = this._backend.selected_item.string;
@@ -178,7 +195,8 @@ export class NetworkView extends SourceView {
                 tab.remove_css_class('checked');
         }
         this._rows = null;
-        this._toolbar.visible = this._tab !== 'Recorder';
+        this._viewer.actor.visible = this._tab === 'Viewer';
+        this._toolbar.visible = this._tab !== 'Recorder' && !this._viewer.actor.visible;
         this._pause.visible = this._live;
         this._pause.sensitive = Boolean(this._data);
         this._pause.label = this._paused ? 'Resume' : 'Pause';
@@ -190,6 +208,8 @@ export class NetworkView extends SourceView {
             this._recording.append(button({label: 'Stop recording', styleClass: 'destructive-action',
                 onClick: () => this._recorder.stop()}));
         }
+        if (this._tab === 'Viewer')
+            return;
         const list = this._list;
         if (this._error) {
             list.append(paragraph(this._error, 'warning'));
@@ -341,6 +361,11 @@ export class NetworkView extends SourceView {
         if (path) {
             const file = Gio.File.new_for_path(path);
             list.append(paragraph(path));
+            if (this._saved)
+                list.append(button({label: 'View capture', onClick: () => {
+                    this._select('Viewer');
+                    this._viewer.open(file);
+                }}));
             list.append(button({label: 'Open captures folder', onClick: async () => {
                 const result = await openUri(file.get_parent().get_uri());
                 if (!result.ok)

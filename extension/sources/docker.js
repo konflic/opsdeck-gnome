@@ -10,6 +10,16 @@ import {matchesQuery} from '../lib/format.js';
 
 const ID_RE = /^[0-9a-f]{12,64}$/;
 
+function resourceTarget(kind, item) {
+    if (kind === 'container' && ID_RE.test(item.id))
+        return item.id;
+    if (kind === 'image' && /^sha256:[0-9a-f]{64}$/.test(item.id))
+        return item.id;
+    if (kind === 'volume' && typeof item.name === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(item.name))
+        return item.name;
+    throw new SourceError('error', 'Invalid Docker resource');
+}
+
 /**
  * @typedef {object} Container
  * @property {string} id
@@ -194,6 +204,10 @@ export function matchesContainer(c, query) {
     return matchesQuery(query, c.name, c.image, c.project, c.id, ...c.ports);
 }
 
+export function canRemoveContainer(container) {
+    return !container.running && ['created', 'exited', 'dead'].includes(container.state);
+}
+
 // Use the immutable local ID when starting, even if a tag has moved.
 export function runImageArgs(image, interactive, command = []) {
     if (!/^sha256:[0-9a-f]{64}$/.test(image.id))
@@ -240,17 +254,20 @@ export class DockerSource {
         return parseContainers(await this._list(['ps', '-a']));
     }
 
-    async _list(args) {
+    _list(args) {
+        return this._command([...args, '--format', '{{json .}}']);
+    }
+
+    async _command(args, timeoutMs = 8000, cancellable = this._scope.cancellable) {
         const docker = which('docker');
         if (!docker)
             throw new SourceError('missing', 'Docker is not installed');
-        const r = await run([docker, ...args, '--format', '{{json .}}'],
-            {cancellable: this._scope.cancellable, timeoutMs: 8000});
+        const r = await run([docker, ...args], {cancellable, timeoutMs});
         if (r.cancelled)
             throw new CancelledError();
         if (!r.ok) {
             if (r.timedOut)
-                throw new SourceError('daemon', 'Docker did not respond', 'The daemon may be hung.');
+                throw new SourceError('daemon', 'Docker did not respond in time', 'Check the daemon and refresh.');
             throw classifyDockerError(r.stderr);
         }
         return r.stdout;
@@ -292,15 +309,45 @@ export class DockerSource {
             : r.stderr.trim() || 'Docker could not start the container');
     }
 
-    async purgeImage(image) {
-        const target = image.ref || image.id;
-        // The confirmation may have been open while a tag was reassigned.
-        if (typeof target !== 'string' || !target || target.startsWith('-') || !(await this.fetchDetails('images')).some(i =>
-            i.id === image.id && i.ref === image.ref && i.digest === image.digest))
-            return actionResult(false, 'Image changed. Refresh and select the image again.');
-        const r = await run([which('docker'), 'image', 'rm', '--no-prune', '--', target],
-            {cancellable: this._scope.cancellable, timeoutMs: 60000});
-        return actionResult(r.ok, r.ok ? `Removed ${target}` : r.stderr.trim() || 'Docker could not remove this image');
+    inspect(kind, item, cancellable) {
+        return this._command([kind, 'inspect', '--', resourceTarget(kind, item)], 15000, cancellable);
+    }
+
+    async context() {
+        const context = (await this._command(['context', 'show'])).trim();
+        if (!context)
+            throw new SourceError('error', 'Could not identify the active Docker context');
+        return context;
+    }
+
+    async _checkContext(context) {
+        if (context !== await this.context())
+            throw new SourceError('error', 'Docker context changed. Refresh and try again.');
+    }
+
+    async prune(context) {
+        await this._checkContext(context);
+        // The dashboard already confirmed the default prune. Never include volumes or --all.
+        const output = await this._command(['system', 'prune', '--force'], 120000);
+        return actionResult(true, output.match(/^Total reclaimed space: .+$/m)?.[0] ?? 'Docker prune completed');
+    }
+
+    async remove(kind, item, context) {
+        let target = resourceTarget(kind, item);
+        const args = [kind, 'rm'];
+        if (kind === 'container' && !canRemoveContainer(item))
+            return actionResult(false, 'Stop the container before removing it.');
+        if (kind === 'image') {
+            // The confirmation may have been open while a tag was reassigned.
+            target = item.ref || item.id;
+            if (typeof target !== 'string' || target.startsWith('-') || !(await this.fetchDetails('images')).some(i =>
+                i.id === item.id && i.ref === item.ref && i.digest === item.digest))
+                return actionResult(false, 'Image changed. Refresh and select the image again.');
+            args.push('--no-prune');
+        }
+        await this._checkContext(context);
+        await this._command([...args, '--', target], 60000);
+        return actionResult(true, `Removed ${item.name || target}`);
     }
 
     interactive(container) {

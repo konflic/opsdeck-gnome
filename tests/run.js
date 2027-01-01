@@ -29,7 +29,7 @@ import {parseFlatpaks, purgeArgs} from '../extension/sources/flatpak.js';
 import {describePort, matchesPort, parseListening, visiblePorts} from '../extension/sources/ports.js';
 import {matchesSession, parseEstablished, parseSshArgs, parseWho} from '../extension/sources/ssh.js';
 import {connectionArgs} from '../extension/lib/ssh.js';
-import {classifyDockerError, hostPortIndex, parseContainers, parseImages, parseLabels, parsePublished, parseStats, parseVolumes,
+import {classifyDockerError, DockerSource, hostPortIndex, parseContainers, parseImages, parseLabels, parsePublished, parseStats, parseVolumes,
     publishedPorts, runImageArgs} from '../extension/sources/docker.js';
 import {SystemSource} from '../extension/sources/system.js';
 
@@ -726,6 +726,26 @@ test('formatBytes / formatRate', () => {
 const loop = new GLib.MainLoop(null, false);
 async function asyncTests() {
     const scope = new Scope();
+    {
+        const docker = new DockerSource(scope);
+        const writes = [];
+        docker._command = async args => {
+            if (args[0] === 'context')
+                return 'other';
+            writes.push(args);
+            return '';
+        };
+        docker.fetchDetails = async () => [{id: 'sha256:' + '2'.repeat(64), ref: 'demo:latest'}];
+        const moved = await docker.remove('image', {id: 'sha256:' + '1'.repeat(64), ref: 'demo:latest'}, 'other');
+        const running = await docker.remove('container', {id: '0123456789ab', state: 'running'}, 'other');
+        const stale = await Promise.allSettled([docker.prune('original'),
+            docker.remove('volume', {name: 'demo_data'}, 'original')]);
+        test('Docker refuses moved tags, live containers and destructive actions after a context switch', () => {
+            eq([moved.ok, running.ok], [false, false]);
+            eq(stale.map(result => result.reason?.message.includes('context changed')), [true, true]);
+            eq(writes, []);
+        });
+    }
     const sent = [];
     // Target dies after the second signal.
     let life = 2;

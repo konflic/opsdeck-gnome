@@ -108,7 +108,7 @@ async function capture({deck, hub, window}) {
             view.windows.get('Network').window.close();
         }
         if (id === 'images') {
-            view._imageDialog(hub.state.docker.details[0], 'preview', false);
+            view._imageDialog(hub.state.docker.details[0], 'preview');
             const dialog = [...Gtk.Window.get_toplevels()].find(w => w.transient_for === window);
             const [command, interactive] = [...dialog.extra_child];
             command.text = '/bin/sh';

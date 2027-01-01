@@ -8,6 +8,38 @@ import {netRates} from '../lib/procfs.js';
 import {parseUsers} from '../lib/sockets.js';
 import {readText, run, which} from '../lib/subprocess.js';
 
+export async function readCapture(file, cancellable) {
+    const helper = Gio.File.new_for_uri(import.meta.url).get_parent().get_child('capture.py');
+    const result = await run(['/usr/bin/python3', '-IB', helper.get_path(), file.get_path()],
+        {cancellable, timeoutMs: 15000});
+    if (!result.ok)
+        throw new Error(result.timedOut ? 'Reading the file timed out.' :
+            'Could not read the file. Check that system Python 3 is installed.');
+    const data = JSON.parse(result.stdout);
+    if (data.error)
+        throw new Error(data.error);
+    data.rows.forEach((row, index) => {
+        row.number = index + 1;
+        row.search = [row.proto, row.src, row.dst, row.flags, row.link, row.method,
+            row.url, row.status, row.mime, row.version, row.server].join(' ').toLowerCase();
+    });
+    return data;
+}
+
+export function filterCapture(rows, query) {
+    const tests = query.trim().toLowerCase().split(/\s+/).filter(Boolean).map(term => {
+        if (/^#\d+$/.test(term))
+            return row => row.number === Number(term.slice(1));
+        if (/^port:\d+$/.test(term))
+            return row => ['TCP', 'UDP'].includes(row.proto) &&
+                (row.src.endsWith(term.slice(4)) || row.dst.endsWith(term.slice(4)));
+        if (/^status:\d+$/.test(term))
+            return row => row.status === Number(term.slice(7));
+        return row => row.search.includes(term);
+    });
+    return tests.length ? rows.filter(row => tests.every(test => test(row))) : rows;
+}
+
 export function parseSockets(text, previous = [], seconds = 0) {
     const prior = new Map(previous.map(row => [row.key, row]));
     const rows = [];
