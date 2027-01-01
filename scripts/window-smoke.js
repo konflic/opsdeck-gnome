@@ -187,6 +187,29 @@ async function exercise({window, deck, hub, settings}) {
     check(!hub.state.clipboard.data.items.length, 'Remove failed');
     console.log('SMOKE GTK sidebar and clipboard actions passed');
 
+    const system = await select('system');
+    system.open({mount: '/media/demo', device: '/dev/demo', name: 'Sample disk'});
+    await sleep(250);
+    const [analyzer] = system.windows.values();
+    check(analyzer.window.visible && !analyzer.window.modal && !analyzer.window.transient_for,
+        'Disk analyzer must be an independent window');
+    // The GNOME driver brings the dashboard forward and clicks CPU.
+    const [, bounds] = deck._navButtons.cpu.actor.compute_bounds(window);
+    GLib.file_set_contents(GLib.build_filenamev([GLib.get_home_dir(), 'cpu-button']),
+        JSON.stringify([bounds.get_x() + bounds.get_width() / 2, bounds.get_y() + bounds.get_height() / 2]));
+    for (let i = 0; i < 80 && deck._active !== 'cpu'; i++)
+        await sleep(100);
+    check(deck._active === 'cpu', 'Dashboard did not receive the sidebar click');
+    check(analyzer.window.visible && !analyzer._worker, 'Changing tabs closed the analyzer or started a scan');
+    window.close();
+    await sleep(150);
+    check(!window.visible && analyzer.window.visible, 'Closing the dashboard interrupted the disk analyzer');
+    deck.resume();
+    window.present();
+    analyzer.window.close();
+    check(!system.windows.size, 'Closed disk analyzer still tracked');
+    console.log('SMOKE independent disk analyzer, dashboard focus and manual scan gating passed');
+
     if (deck._navButtons.network.actor.visible) {
         const network = await select('network');
         check(network._active && !network._recorder.active, 'Network should open without recording');

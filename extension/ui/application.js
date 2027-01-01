@@ -99,6 +99,7 @@ export function runWindow(onReady = null) {
             }
         });
         function shutdown() {
+            deck._views.system.closeAll();
             deck._views.logs.closeAll();
             window.close();
         }
@@ -108,8 +109,11 @@ export function runWindow(onReady = null) {
                 if (id === 'clipboard' && deck._active !== 'clipboard' && state)
                     state.data = null;
                 Object.assign(hub.state[id], {enabled, badge}, state);
-                if (!enabled)
+                if (!enabled) {
                     hub.state[id].data = hub.state[id].details = null;
+                    if (id === 'system')
+                        deck._views.system.closeAll();
+                }
                 deck.update(id);
             } else if (msg.type === 'panel') {
                 deck._views.panel.status(msg);
@@ -125,8 +129,8 @@ export function runWindow(onReady = null) {
             settings.set_boolean('window-maximized', window.maximized);
             deck.suspend();
             // The dashboard can be reopened from the panel without interrupting
-            // independent journal windows. Release it when the last window exits.
-            if (deck._views.logs.windows.size) {
+            // independent log and disk windows. Release it when the last window exits.
+            if (deck._views.logs.windows.size || deck._views.system.windows.size) {
                 window.hide();
                 return true;
             }

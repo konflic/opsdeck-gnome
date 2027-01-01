@@ -20,5 +20,13 @@ def mount_paths(fd, path, device):
     return set()
 
 
+def slow_check(root_fd, relative, identity, prefix, tick):
+    while True:
+        tick()
+        time.sleep(0.02)
+
+
+if (Path.home() / 'slow-check').exists():
+    worker.fingerprint = slow_check
 worker.mount_paths = mount_paths
 worker.main(*sys.argv[1:])

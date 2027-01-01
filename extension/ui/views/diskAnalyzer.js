@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 
 import Gdk from 'gi://Gdk?version=4.0';
-import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import Pango from 'gi://Pango';
@@ -78,11 +77,11 @@ function scroll(child) {
 export class DiskAnalyzer {
     constructor(parent, disk, closed) {
         this._disk = disk;
-        this.window = new Gtk.Window({title: 'Disk Space Analyzer', transient_for: parent,
-            modal: true, default_width: 710, default_height: 610});
+        this.window = new Gtk.ApplicationWindow({application: parent.application, icon_name: parent.icon_name,
+            title: `${disk.name || disk.mount || disk.device} · Disk Space Analyzer`,
+            default_width: 840, default_height: 650});
         this.window.connect('close-request', () => {
-            this._closed = true;
-            this._request?.cancel();
+            this._disconnect();
             closed();
             return false;
         });
@@ -94,7 +93,7 @@ export class DiskAnalyzer {
             return true;
         });
         this.window.add_controller(keys);
-        this.window.set_titlebar(new Gtk.HeaderBar());
+        this.window.set_titlebar(new Gtk.HeaderBar({decoration_layout: ':minimize,maximize,close'}));
         const body = vbox({css_classes: ['opsdeck-view'], spacing: 14});
         this.window.child = body;
         const head = hbox();
@@ -113,7 +112,12 @@ export class DiskAnalyzer {
         this._start = button({label: 'Analyze', styleClass: 'suggested-action', sensitive: Boolean(disk.mount),
             onClick: () => this._analyze()});
         head.append(this._start);
-        this._cancel = button({label: 'Cancel', onClick: () => this._request?.cancel()});
+        this._cancel = button({label: 'Cancel', onClick: () => {
+            if (this._snapshot)
+                this._worker.send({stop: true});
+            else
+                this._reset('Analysis canceled');
+        }});
         this._cancel.visible = false;
         head.append(this._cancel);
         body.append(head);
@@ -151,55 +155,90 @@ export class DiskAnalyzer {
         this._status.label = 'Read-only analysis stays on this disk. Duplicate checks read matching files.';
     }
 
-    async _analyze() {
-        if (this._request || !this._disk.mount)
+    _disconnect() {
+        const worker = this._worker;
+        this._worker = null;
+        worker?.close();
+    }
+
+    _busy(active) {
+        this._start.visible = this._minimum.sensitive = !active;
+        this._spinner.spinning = this._spinner.visible = this._cancel.visible = active;
+        this._cancel.label = 'Cancel';
+    }
+
+    _reset(message) {
+        this._disconnect();
+        this._snapshot = this._duplicates = this._duplicateTab = this._trail = this._folderPanel = null;
+        this._busy(false);
+        this._overview();
+        this._status.label = message;
+    }
+
+    _analyze() {
+        if (!this._start.visible || !this._disk.mount)
             return;
-        const request = this._request = new Gio.Cancellable();
-        const minimum = MINIMUMS[this._minimum.selected];
-        this._start.visible = this._minimum.sensitive = false;
-        this._spinner.spinning = this._spinner.visible = this._cancel.visible = true;
-        this._snapshot = this._duplicates = this._duplicateTab = null;
-        this._status.label = 'Measuring folders…';
+        this._reset('Measuring folders…');
+        this._busy(true);
         clear(this._content);
         this._content.append(label('Measuring allocated space…', 'title-3', {vexpand: true, xalign: 0.5}));
-        let error;
+        const minimum = MINIMUMS[this._minimum.selected];
         try {
-            await analyzeDisk(this._disk, minimum, request, ({progress, snapshot, duplicates}) => {
-                if (progress)
-                    this._status.label = progress.files !== undefined ? `Measured ${progress.files} files…` :
-                        `Checking duplicates · ${progress.checked} of ${progress.count} files…`;
-                if (snapshot) {
-                    this._snapshot = snapshot;
-                    this._results(minimum);
-                    this._status.label = 'Checking duplicates…';
-                }
-                if (duplicates)
-                    this._duplicates = duplicates;
+            this._worker = analyzeDisk(this._disk, minimum, msg => this._receive(msg, minimum), () => {
+                if (this._worker)
+                    this._reset('Disk analysis stopped unexpectedly.');
             });
         } catch (e) {
-            error = e.message;
+            this._reset(e.message);
         }
-        this._request = null;
-        if (this._closed)
+    }
+
+    _receive({error, progress, snapshot, duplicates, stopped, page}, minimum) {
+        if (error)
+            return this._reset(error);
+        if (progress) {
+            if (progress.files !== undefined) {
+                this._status.label = `Measured ${progress.files.toLocaleString()} files…`;
+                clear(this._content);
+                this._content.append(label('Largest files found so far', 'heading'));
+                const list = vbox();
+                for (const [size, path] of progress.largest)
+                    list.append(pathLine(path, size));
+                this._content.append(scroll(list));
+            } else {
+                this._status.label = `Checking duplicates · ${progress.checked} of ${progress.count} files…`;
+            }
             return;
-        this._start.visible = this._minimum.sensitive = true;
-        this._spinner.spinning = this._spinner.visible = this._cancel.visible = false;
-        if (!this._snapshot)
-            this._overview();
-        else if (this._duplicates)
-            this._duplicateTab.sensitive = true;
-        const status = [];
-        if (this._snapshot) {
-            const {count, skipped} = this._snapshot;
-            status.push(`${count.toLocaleString()} files measured`);
-            if (skipped)
-                status.push(`${skipped} entries skipped`);
         }
-        if (request.is_cancelled())
-            status.push('Analysis canceled');
-        else if (error)
-            status.push(error);
-        this._status.label = status.join(' · ');
+        if (page) {
+            const current = this._trail.at(-1);
+            if (page.folder === current.folder && page.start === current.start) {
+                current.page = page;
+                if (this._folderPanel)
+                    this._showFolder();
+            }
+            return;
+        }
+        if (snapshot) {
+            this._snapshot = snapshot;
+            this._trail = [{path: this._disk.mount, folder: snapshot.page.folder, start: 0, page: snapshot.page}];
+            this._results(minimum);
+            if (minimum) {
+                this._status.label = 'Checking duplicates…';
+                this._cancel.label = 'Stop duplicate check';
+                return;
+            }
+        }
+        if (duplicates) {
+            this._duplicates = duplicates;
+            this._duplicateTab.sensitive = true;
+        }
+        if (stopped)
+            this._duplicateTab.visible = false;
+        this._busy(false);
+        const {count, skipped} = this._snapshot;
+        this._status.label = [`${count.toLocaleString()} files measured`,
+            skipped && `${skipped} entries skipped`, stopped && 'Duplicate check stopped'].filter(Boolean).join(' · ');
     }
 
     _results(minimum) {
@@ -212,6 +251,7 @@ export class DiskAnalyzer {
                 tab.group = tabs.get_first_child();
             tab.connect('toggled', () => {
                 if (tab.active) {
+                    this._folderPanel = null;
                     clear(panel);
                     show();
                 }
@@ -219,8 +259,10 @@ export class DiskAnalyzer {
             tabs.append(tab);
             return tab;
         };
-        this._folder = this._disk.mount;
-        addTab('Folders', () => this._showFolder(panel)).active = true;
+        addTab('Files & Folders', () => {
+            this._folderPanel = panel;
+            this._showFolder();
+        }).active = true;
         addTab('Large Files', () => {
             const {files} = this._snapshot;
             panel.append(label(files.length ? `Largest files by space on disk · ${files.length} shown` : 'No files using disk space',
@@ -238,67 +280,88 @@ export class DiskAnalyzer {
         this._content.append(panel);
     }
 
-    _showFolder(panel) {
-        const path = this._folder;
-        const navigate = target => {
-            this._folder = target;
-            clear(panel);
-            this._showFolder(panel);
-        };
+    _showFolder() {
+        const panel = this._folderPanel;
+        clear(panel);
+        const current = this._trail.at(-1);
+        const {path, folder, start, page} = current;
+        if (!page) {
+            panel.append(label('Loading list…', 'opsdeck-meta'));
+            this._worker.send({folder, start});
+            return;
+        }
+        const {total, rows, count} = page;
         const bar = hbox();
         bar.append(button({iconName: 'go-up-symbolic', accessibleName: 'Parent folder',
-            sensitive: path !== this._disk.mount, onClick: () => navigate(GLib.path_get_dirname(path))}));
+            sensitive: this._trail.length > 1, onClick: () => {
+                this._trail.pop();
+                this._showFolder();
+            }}));
         bar.append(label(path, 'heading', {hexpand: true, tooltip_text: path, ellipsize: Pango.EllipsizeMode.MIDDLE}));
         bar.append(copyButton(() => path, 'Copy folder path'));
-        panel.append(bar);
-        const {folders} = this._snapshot;
-        const [, total, direct] = folders.find(([p]) => p === path);
-        const rows = folders.filter(([p]) => p !== path && GLib.path_get_dirname(p) === path)
-            .map(([p, size]) => ({path: p, name: GLib.path_get_basename(p), size}));
-        const other = total - direct - rows.reduce((sum, row) => sum + row.size, 0);
-        if (direct)
-            rows.push({name: 'Files here', size: direct});
-        if (other > 0)
-            rows.push({name: 'Other folders', size: other});
-        rows.sort((a, b) => b.size - a.size);
-        const split = hbox({spacing: 16, vexpand: true});
-        split.append(ring(rows.map(row => row.size), formatBytes(total), 'On disk'));
-        const list = vbox({spacing: 4});
-        if (!rows.length)
-            list.append(label('No file space measured', 'opsdeck-meta'));
-        // Avoid building thousands of GTK widgets for a wide folder.
-        let shown = 0;
-        const more = new Gtk.Button({label: 'Show more folders'});
-        const appendPage = () => {
-            const end = Math.min(shown + 100, rows.length);
-            for (; shown < end; shown++)
-                list.append(this._folderRow(rows[shown], shown, total, navigate));
-            if (shown < rows.length)
-                list.append(more);
+        const jump = offset => {
+            current.start = offset;
+            current.page = null;
+            this._showFolder();
         };
-        more.connect('clicked', () => {
-            list.remove(more);
-            appendPage();
-        });
-        appendPage();
-        split.append(scroll(list));
-        panel.append(split);
-    }
-
-    _folderRow(row, i, total, navigate) {
-        const line = hbox({spacing: 10});
-        line.append(dot(i));
-        line.append(label(row.name, row.path ? 'heading' : 'opsdeck-meta', {hexpand: true, tooltip_text: row.name}));
-        line.append(label(formatBytes(row.size)));
-        line.append(label((100 * row.size / total).toFixed(1) + '%', 'opsdeck-meta', {width_chars: 7, xalign: 1}));
-        line.append(new Gtk.Image({icon_name: row.path ? 'go-next-symbolic' : null, pixel_size: 16}));
-        if (row.path) {
-            const open = new Gtk.Button({child: line, css_classes: ['opsdeck-usage', 'disk-entry']});
-            open.connect('clicked', () => navigate(row.path));
-            return open;
+        const end = start + rows.length;
+        if (start || end < count) {
+            bar.append(label(`${start + 1}–${end} of ${count.toLocaleString()}`, 'opsdeck-meta'));
+            bar.append(button({iconName: 'go-previous-symbolic', accessibleName: 'Previous page',
+                sensitive: start > 0, onClick: () => jump(start - current.pageSize)}));
+            bar.append(button({iconName: 'go-next-symbolic', accessibleName: 'Next page',
+                sensitive: end < count, onClick: () => jump(end)}));
         }
-        line.add_css_class('disk-entry');
-        return line;
+        panel.append(bar);
+        if (!count) {
+            panel.append(label('No files or folders to show', 'opsdeck-meta', {xalign: 0.5, vexpand: true}));
+            return;
+        }
+        if (!start) {
+            current.pageSize = rows.length;
+            current.sizes = rows.map(([, size]) => size);
+            current.sizes.push(total - current.sizes.reduce((a, b) => a + b, 0));
+        }
+        const split = hbox({spacing: 18, vexpand: true});
+        const list = vbox({spacing: 0, css_classes: ['opsdeck-row']});
+        const heading = hbox({css_classes: ['disk-columns']});
+        heading.append(label('Name', 'heading', {hexpand: true}));
+        heading.append(label('Size on disk ↓', 'heading', {width_chars: 14, xalign: 1}));
+        heading.append(label('Share', 'heading', {width_chars: 7, xalign: 1}));
+        list.append(heading);
+        list.append(new Gtk.Separator());
+        const entries = vbox({spacing: 0});
+        for (const [i, [name, size, child]] of rows.entries()) {
+            const target = GLib.build_filenamev([path, name]);
+            const line = hbox();
+            line.append(dot(start + i));
+            line.append(new Gtk.Image({icon_name: child === null ? 'text-x-generic-symbolic' : 'folder-symbolic'}));
+            line.append(label(name, child === null ? '' : 'heading', {hexpand: true, tooltip_text: target,
+                ellipsize: Pango.EllipsizeMode.MIDDLE}));
+            line.append(label(formatBytes(size), 'numeric', {width_chars: 14, xalign: 1}));
+            const share = total ? size * 100 / total : 0;
+            line.append(label(share.toFixed(1) + '%', 'opsdeck-meta', {width_chars: 7, xalign: 1}));
+            if (child === null) {
+                line.add_css_class('disk-entry');
+                line.append(copyButton(() => target, 'Copy full path'));
+                entries.append(line);
+            } else {
+                line.append(new Gtk.Image({icon_name: 'go-next-symbolic', width_request: 34}));
+                const open = new Gtk.Button({child: line, css_classes: ['flat', 'disk-entry']});
+                open.connect('clicked', () => {
+                    this._trail.push({path: target, folder: child, start: 0});
+                    this._showFolder();
+                });
+                entries.append(open);
+            }
+        }
+        list.append(scroll(entries));
+        split.append(list);
+        const chart = vbox({valign: Gtk.Align.CENTER});
+        chart.append(ring([...current.sizes], formatBytes(total), 'On disk'));
+        chart.append(label(`${count.toLocaleString()} ${count === 1 ? 'item' : 'items'}`, 'opsdeck-meta', {xalign: 0.5}));
+        split.append(chart);
+        panel.append(split);
     }
 
     _showDuplicates(panel) {

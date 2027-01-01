@@ -22,7 +22,8 @@ class Disk(unittest.TestCase):
 
     def scan(self, minimum=1, nested=()):
         messages = {}
-        disk.Scan(str(self.root), self.fd, set(map(str, nested)), minimum, messages.update).run()
+        self.worker = disk.Scan(str(self.root), self.fd, set(map(str, nested)), minimum, messages.update)
+        self.worker.run()
         return messages['snapshot'], messages.get('duplicates')
 
     def test_mount_identity_and_boundaries(self):
@@ -52,9 +53,28 @@ class Disk(unittest.TestCase):
         snapshot, matches = self.scan(nested=[mount])
         self.assertEqual(snapshot['count'], 2)
         self.assertEqual([size for size, _ in snapshot['files']], [large, small])
-        self.assertCountEqual(snapshot['folders'], [
-            (str(self.root), large + small, small), (str(file.parent), large, large)])
+        page = snapshot['page']
+        self.assertEqual(page['total'], large + small)
+        self.assertEqual(page['rows'], [['docs', large, 0], ['tiny', small, None]])
+        self.assertEqual(self.worker.page(0)['total'], large)
         self.assertFalse(matches['groups'])
+
+    def test_browser_pages_are_complete_and_do_not_rescan(self):
+        for i in range(110):
+            (self.root / f'file-{i:03d}').write_bytes(b'x')
+        (self.root / 'empty').touch()
+        (self.root / 'empty folder').mkdir()
+        snapshot, _ = self.scan(minimum=0)
+        first = snapshot['page']
+        self.assertEqual(len(snapshot['files']), 100)
+        self.assertEqual(first['count'], 112)
+        (self.root / 'file-103').unlink()
+        with patch.object(os, 'scandir', side_effect=AssertionError('unexpected rescan')):
+            last = self.worker.page(first['folder'], len(first['rows']))
+            self.assertEqual(len(last['rows']), 12)
+            self.assertIn('file-103', [row[0] for row in last['rows']])
+            self.assertEqual(last['rows'][-2][:2], ['empty', 0])
+            self.assertEqual(self.worker.page(last['rows'][-1][2])['rows'], [])
 
     def test_duplicate_contents(self):
         for name, tail in [('a', b'x'), ('b', b'y'), ('space \n here', b'x')]:
@@ -81,15 +101,15 @@ class Disk(unittest.TestCase):
             disk.mount_paths(self.fd, str(self.root), '/dev/gone')
 
     def test_limits_and_empty_volume(self):
-        self.assertEqual(self.scan()[0]['folders'], [(str(self.root), 0, 0)])
+        self.assertEqual(self.scan()[0]['page']['rows'], [])
         for name in ['a', 'b', 'c']:
             folder = self.root / name
             folder.mkdir()
             (folder / 'copy').write_bytes(b'same')
-        with patch.object(disk, 'FOLDERS', 2), patch.object(disk, 'CANDIDATES', 2):
+        with patch.object(disk, 'CANDIDATES', 2):
             snapshot, matches = self.scan()
-        self.assertEqual(len(snapshot['folders']), 2)
-        self.assertEqual(max(snapshot['folders'], key=lambda row: row[1])[1],
+        self.assertEqual(snapshot['page']['count'], 3)
+        self.assertEqual(snapshot['page']['total'],
                          sum(size for size, _ in snapshot['files']))
         self.assertEqual(matches['omitted'], 1)
         self.assertEqual(len(matches['groups']), 1)

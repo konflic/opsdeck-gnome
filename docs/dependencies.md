@@ -46,7 +46,7 @@ The helper verifies the ZIP against GitHub’s SHA-256 digest and checks the ext
 ## Development
 
 - `make test` exercises installation and rollback with a simulated GitHub API and runs the GJS tests, SVG rendering, large-message and terminal checks, and schema validation.
-- `make test-disk-window` uses Xvfb and a temporary directory to verify manual scan activation, navigation, duplicate checks and cancellation.
+- `make test-disk-window` uses Xvfb and a temporary directory to verify independent analyzer windows, manual scans, file and folder pages, duplicate checks and cancellation.
 - `make test-network-window` uses Xvfb and simulated sockets, firewall commands and capture tools. It checks filtering, permission errors, private file creation, stopping and the capture viewer without recording live traffic.
 - The SSH file tests use `ssh-keygen` in a temporary home. `make test-ssh-window` also uses Xvfb and a fake terminal to check the GTK dialogs, public clipboard, identity picker and config changes.
 - `make test-kubernetes` runs the kubeconfig tests with a temporary home and fake client. `make test-kubernetes-window` also requires `xvfb-run` and exercises confirmation dialogs and Trash in GTK.

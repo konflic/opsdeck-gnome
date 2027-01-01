@@ -62,5 +62,6 @@
 
 .opsdeck-disk-button { padding: 0; border-radius: 12px; font-weight: normal; }
 .opsdeck-disk-button:hover .opsdeck-disk { box-shadow: 0 0 0 2px @accent_color; }
-.disk-entry { padding: 10px 12px; border-radius: 10px; font-weight: normal; }
+.disk-entry { padding: 4px 12px; border-radius: 6px; min-height: 34px; font-weight: normal; }
+.disk-columns { padding: 10px 54px 10px 40px; }
 .disk-entry:hover { background: alpha(@accent_color, 0.09); }

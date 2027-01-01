@@ -11,6 +11,10 @@ Monitor your system, follow live logs, and manage containers and packages from t
   <img src="docs/screenshots/system.png" alt="OpsDeck showing CPU and network activity, memory, GPU usage and three disk tiles">
 </picture>
 
+## What’s new in [1.16.1](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.16.1)
+
+The [disk analyzer](docs/guide.md#disk-space-analyzer) opens in its own window so you can keep using OpsDeck during a scan. **Files & Folders** lists individual files alongside folders, largest first, with their size on disk and share of the current folder.
+
 ## What’s new in [1.16.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.16.0)
 
 Click a disk in **System** and choose **Analyze** to [explore its folders](docs/guide.md#disk-space-analyzer), find large files and compare duplicates. Opening or refreshing System never starts a scan.
@@ -115,7 +119,7 @@ System detects USB drives as you plug them in. CPU and APT keep your place durin
 
 ## Install
 
-[Download the 1.16.0 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.16.0.zip), extract it, and run this in the extracted folder.
+[Download the 1.16.1 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.16.1.zip), extract it, and run this in the extracted folder.
 
 ```sh
 sh install.sh

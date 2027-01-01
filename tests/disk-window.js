@@ -43,36 +43,51 @@ function find(widget, value) {
 }
 const launches = () => GLib.file_test(home + '/launches', GLib.FileTest.EXISTS)
     ? new TextDecoder().decode(GLib.file_get_contents(home + '/launches')[1]).trim().split('\n') : [];
+const analyzer = () => [...view.windows.values()][0];
 async function wait(check, why) {
     for (let i = 0; i < 100; i++) {
         if (check())
             return;
         await scope.sleep(30);
     }
-    throw new Error(why + ' ' + view._analyzer?._status.label);
+    throw new Error(why + ' ' + analyzer()?._status.label);
 }
 const open = name => find(view.actor, name).get_ancestor(Gtk.Button).emit('clicked');
-const get = name => find(view._analyzer.window, name);
+const get = name => find(analyzer().window, name);
 const click = name => get(name).emit('clicked');
 try {
     view.render();
     open('/dev/gone');
     if (get('Analyze').sensitive)
         throw new Error('Unmounted disk allowed a scan');
-    view._analyzer.window.close();
+    analyzer().window.close();
     open('Test disk');
+    const original = analyzer();
+    if (original.window.modal || original.window.transient_for)
+        throw new Error('Analyzer blocked the dashboard');
+    view.cancelDetails();
     view.render();
+    open('Test disk');
+    open('/dev/gone');
+    if (view.windows.size !== 2 || original !== analyzer())
+        throw new Error('Tab change, refresh or opening another disk lost the window');
+    [...view.windows.values()][1].window.close();
     await scope.sleep(250);
     if (launches().length || !get('Analyze').visible)
         throw new Error('Opening System, the disk or a refresh started analysis');
     click('Analyze');
     await wait(() => get('Duplicates')?.sensitive, 'Missing results');
+    view.cancelDetails();
     view.render();
     await scope.sleep(100);
+    if (!get('Files & Folders').active || !get('Size on disk ↓') || !get('Documents') ||
+        !get('copy') || !get('unique') || !get('1.0 MiB') || !get('4.0 KiB'))
+        throw new Error('Missing mixed file and folder sizes');
     get('Documents').get_ancestor(Gtk.Button).emit('clicked');
-    if (!get(mount + '/Documents') || !get('Files here'))
-        throw new Error('Folder drill down failed');
+    await wait(() => get(mount + '/Documents') && get('report') && get('1.0 MiB'), 'Folder drill down failed');
     click('Parent folder');
+    if (!get('unique'))
+        throw new Error('Parent navigation lost files');
     click('Large Files');
     if (!get('report') || !get('unique'))
         throw new Error('Missing file paths');
@@ -82,29 +97,49 @@ try {
     if (!get('report') || !get('copy') || get('unique') || launches().length !== 1)
         throw new Error('Duplicate groups or manual scan gating failed');
     for (let i = 0; i < 105; i++) {
-        const path = mount + '/folder-' + i;
+        const path = mount + '/folder-' + String(i).padStart(3, '0');
         GLib.mkdir_with_parents(path, 0o700);
         GLib.file_set_contents(path + '/file', 'test');
     }
-    view._analyzer._minimum.selected = 3;
+    analyzer()._minimum.selected = 3;
     click('Analyze');
-    await wait(() => get('Show more folders') && get('Analyze').visible, 'Missing wide folder');
-    click('Show more folders');
-    if (get('Duplicates') || get('Show more folders') || !get('folder-104'))
-        throw new Error('Skip or folder paging failed');
+    await wait(() => get('Next page') && get('Analyze').visible, 'Missing wide folder');
+    click('Next page');
+    await wait(() => get('folder-104'), 'Folder paging failed');
+    get('folder-104').get_ancestor(Gtk.Button).emit('clicked');
+    await wait(() => get('file'), 'Missing file outside global top 100');
+    click('Parent folder');
+    if (get('Duplicates') || !get('folder-104'))
+        throw new Error('Skip or return to page failed');
+    click('Previous page');
+    await wait(() => get('Documents'), 'Cannot return to first page');
+    GLib.file_set_contents(home + '/slow-check', '');
+    analyzer()._minimum.selected = 0;
+    click('Analyze');
+    await wait(() => get('Stop duplicate check'), 'Duplicate check unavailable');
+    get('Documents').get_ancestor(Gtk.Button).emit('clicked');
+    await wait(() => get('report'), 'Navigation blocked by duplicate check');
+    click('Stop duplicate check');
+    await wait(() => get('Analyze').visible && get('report'), 'Stopping checks lost the file list');
+    click('Parent folder');
+    click('Next page');
+    await wait(() => get('folder-104'), 'Stopping checks broke browsing');
     GLib.file_set_contents(home + '/wait', '');
     click('Analyze');
-    await wait(() => launches().length === 3, 'No retry');
+    await wait(() => launches().length === 4, 'No retry');
     click('Cancel');
     await wait(() => get('Analysis canceled') && get('Analyze').visible, 'Cancel failed');
     click('Analyze');
-    await wait(() => launches().length === 4, 'No rescan');
+    await wait(() => launches().length === 5, 'No rescan');
     view.cancelDetails();
-    await wait(() => !view._analyzer && launches().slice(2).every(pid =>
+    if (!analyzer()?.window.visible)
+        throw new Error('Switching tabs interrupted analysis');
+    view.closeAll();
+    await wait(() => !analyzer() && launches().every(pid =>
         !Gio.File.new_for_path('/proc/' + pid).query_exists(null)), 'Workers survived cancel or close');
     print('Disk analyzer window passed');
 } finally {
-    view.cancelDetails();
+    view.closeAll();
     window.destroy();
     scope.dispose();
 }

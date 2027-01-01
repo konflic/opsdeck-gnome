@@ -16,15 +16,29 @@ const pct = v => `${Math.round(v)}%`;
 export class SystemView extends SourceView {
     constructor(ctx) {
         super(ctx, 'system');
+        this.windows = new Map();
     }
 
     showToolbar() {
         return false;
     }
 
-    cancelDetails() {
-        super.cancelDetails();
-        this._analyzer?.window.close();
+    open(disk) {
+        const key = JSON.stringify([disk.device, disk.mount]);
+        if (!this.windows.has(key)) {
+            const analyzer = new DiskAnalyzer(this.ctx.window, disk, () => {
+                this.windows.delete(key);
+                if (!this.windows.size && !this.ctx.window.visible)
+                    this.ctx.window.close();
+            });
+            this.windows.set(key, analyzer);
+        }
+        this.windows.get(key).window.present();
+    }
+
+    closeAll() {
+        for (const analyzer of this.windows.values())
+            analyzer.window.close();
     }
 
     build(list, d) {
@@ -81,10 +95,7 @@ export class SystemView extends SourceView {
             const description = [kind, model, capacity && formatBytes(capacity), device, fstype, mount].filter(Boolean);
             const open = new Gtk.Button({child: this._diskTile(disk), css_classes: ['flat', 'opsdeck-disk-button'],
                 tooltip_text: `Open disk analyzer · ${description.join(' · ')}`});
-            open.connect('clicked', () => {
-                this._analyzer ??= new DiskAnalyzer(this.ctx.window, disk, () => { this._analyzer = null; });
-                this._analyzer.window.present();
-            });
+            open.connect('clicked', () => this.open(disk));
             disks.append(open);
         }
         list.append(disks);

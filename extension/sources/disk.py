@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: MIT
-"""Read-only, one-shot disk analysis for the GTK dashboard."""
+"""Scan once, then serve pages of the read-only snapshot to GTK."""
 from collections import defaultdict
 import hashlib
 import heapq
 import json
 import os
 import re
-import select
 import stat
 import sys
 import threading
 import time
 
-# Keep the snapshot and duplicate index bounded even on a system volume.
-FOLDERS = 4096
+PAGE = 100
 FILES = 100
 CANDIDATES = 100000
 GROUPS = 50
@@ -91,6 +89,10 @@ def signature(info):
     return info.st_dev, info.st_ino, info.st_size, info.st_ctime_ns
 
 
+class ChecksCancelled(Exception):
+    pass
+
+
 class Scan:
     def __init__(self, root, fd, nested, minimum, send):
         self.root, self.fd, self.nested = root, fd, nested
@@ -100,15 +102,19 @@ class Scan:
         self.files, self.folders, self.candidates = [], [], []
         self.count = self.skipped = self.eligible = 0
         self.last = 0
+        self.stop_checks = False
 
     def progress(self, **values):
         now = time.monotonic()
         if now - self.last >= 0.25:
+            if 'files' in values:
+                values['largest'] = heapq.nlargest(8, self.files)
             self.send(progress=values)
             self.last = now
 
     def walk(self, fd, path):
-        direct = total = 0
+        rows = []
+        total = 0
         with os.scandir(fd) as entries:
             for entry in entries:
                 child = os.path.join(path, entry.name)
@@ -122,7 +128,9 @@ class Scan:
                         sub = os.open(entry.name, DIRECTORY, dir_fd=fd)
                         try:
                             if os.fstat(sub).st_dev == self.device:
-                                total += self.walk(sub, child)
+                                size, folder = self.walk(sub, child)
+                                total += size
+                                rows.append((entry.name, size, folder))
                         finally:
                             os.close(sub)
                     elif stat.S_ISREG(info.st_mode):
@@ -132,7 +140,8 @@ class Scan:
                             self.links.add(info.st_ino)
                         size = info.st_blocks * 512
                         self.count += 1
-                        direct += size
+                        total += size
+                        rows.append((entry.name, size, None))
                         if size:
                             keep(self.files, (size, child), FILES)
                         if self.minimum and info.st_size >= self.minimum and size:
@@ -142,11 +151,19 @@ class Scan:
                             self.progress(files=self.count)
                 except (OSError, RecursionError):
                     self.skipped += 1
-        total += direct
-        # A parent always ranks ahead of its children, even on equal sizes.
-        if total or path == self.root:
-            keep(self.folders, (total, -len(path), path, direct), FOLDERS)
-        return total
+        # Keep names once, relative to their parent. Compact pages avoid
+        # retaining a Python or GTK object for every file on a system disk.
+        rows.sort(key=lambda row: (-row[1], row[0]))
+        pages = [json.dumps(rows[i:i + PAGE], separators=(',', ':')).encode('ascii')
+                 for i in range(0, len(rows), PAGE)]
+        folder = len(self.folders)
+        self.folders.append((total, len(rows), pages))
+        return total, folder
+
+    def page(self, folder, start=0):
+        total, count, pages = self.folders[folder]
+        rows = json.loads(pages[start // PAGE]) if pages else []
+        return dict(folder=folder, total=total, count=count, start=start, rows=rows)
 
     def duplicates(self):
         by_size = defaultdict(list)
@@ -157,6 +174,8 @@ class Scan:
         count = sum(len(items) for items in by_size.values() if len(items) > 1)
 
         def tick():
+            if self.stop_checks:
+                raise ChecksCancelled()
             self.progress(checked=checked, count=count)
 
         def group(items, prefix):
@@ -172,6 +191,7 @@ class Scan:
 
         groups = []
         for size, items in by_size.items():
+            tick()
             if len(items) < 2:
                 continue
             # Only read whole large files when the first 4 KiB also match.
@@ -185,37 +205,54 @@ class Scan:
                                   omitted=max(0, self.eligible - CANDIDATES), minimum=self.minimum))
 
     def run(self):
-        self.walk(self.fd, self.root)
+        _, root = self.walk(self.fd, self.root)
+        self.links.clear()
         self.send(snapshot=dict(files=sorted(self.files, reverse=True), count=self.count, skipped=self.skipped,
-                                folders=[(path, size, direct) for size, _, path, direct in self.folders]))
+                                page=self.page(root)))
         if self.minimum:
-            self.duplicates()
+            try:
+                self.duplicates()
+            except ChecksCancelled:
+                self.send(stopped=True)
 
 
 def send(**message):
-    print(json.dumps(message), flush=True)
+    # Navigation and duplicate progress can arrive from different threads.
+    with output_lock:
+        print(json.dumps(message), flush=True)
 
 
-def stop_on_disconnect():
-    # The dashboard owns the only reader. A closed pipe cancels even a long
-    # hash or a directory walk that has no progress messages to send.
-    poll = select.poll()
-    poll.register(sys.stdout, select.POLLERR | select.POLLHUP)
-    poll.poll()
-    os._exit(0)
+output_lock = threading.Lock()
 
 
 def main(root, device, minimum):
-    threading.Thread(target=stop_on_disconnect, daemon=True).start()
-    fd = os.open(root, DIRECTORY)
-    try:
-        Scan(root, fd, mount_paths(fd, root, device), int(minimum), send).run()
-    finally:
-        os.close(fd)
+    scan = None
+
+    def measure():
+        nonlocal scan
+        try:
+            fd = os.open(root, DIRECTORY)
+            try:
+                scan = Scan(root, fd, mount_paths(fd, root, device), int(minimum), send)
+                scan.run()
+            finally:
+                os.close(fd)
+        except (OSError, ValueError) as error:
+            send(error=str(error))
+        except Exception:
+            send(error='Disk analysis stopped unexpectedly.')
+
+    # Even during a long scan the input pipe must remain responsive. EOF
+    # means the window was closed, or the user canceled before results.
+    threading.Thread(target=measure, daemon=True).start()
+    for line in sys.stdin:
+        request = json.loads(line)
+        if request.get('stop'):
+            scan.stop_checks = True
+        else:
+            send(page=scan.page(request['folder'], request['start']))
+    os._exit(0)
 
 
 if __name__ == '__main__':
-    try:
-        main(*sys.argv[1:])
-    except (OSError, ValueError) as error:
-        send(error=str(error))
+    main(*sys.argv[1:])

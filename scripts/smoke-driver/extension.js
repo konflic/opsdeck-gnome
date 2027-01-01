@@ -519,6 +519,33 @@ export default class SmokeDriver extends Extension {
         if (!reopened || reopened.width !== size.width || reopened.height !== size.height || hub._visible !== 'clipboard')
             throw new Error(`Reopen failed ${reopened?.width}x${reopened?.height} ${hub._visible}`);
         console.log('SMOKE restored saved size and clipboard shortcut');
+        // Exercise both focus directions with the analyzer open. A new
+        // Wayland window does not always receive focus without a user event.
+        const sample = () => global.get_window_actors().map(actor => actor.meta_window)
+            .find(w => w?.get_title()?.includes('Disk Space Analyzer'));
+        for (let i = 0; i < 80 && !sample(); i++)
+            await sleep(100);
+        const analyzer = sample();
+        if (!analyzer)
+            throw new Error('No analyzer window found');
+        await sleep(350);
+        if (global.display.focus_window !== analyzer)
+            Main.activateWindow(analyzer);
+        await sleep(300);
+        if (global.display.focus_window !== analyzer)
+            throw new Error('Could not focus analyzer');
+        await clickPanel();
+        if (global.display.focus_window !== launcher.window)
+            throw new Error('Panel did not focus dashboard with analyzer open');
+        const sidebar = GLib.build_filenamev([GLib.get_home_dir(), 'cpu-button']);
+        const [x, y] = JSON.parse(new TextDecoder().decode(GLib.file_get_contents(sidebar)[1]));
+        const frame = launcher.window.get_frame_rect();
+        seat.warp_pointer(Math.round(frame.x + x), Math.round(frame.y + y));
+        await sleep(200);
+        for (const state of [Clutter.ButtonState.PRESSED, Clutter.ButtonState.RELEASED]) {
+            pointer.notify_button(GLib.get_monotonic_time(), 1, state);
+            await sleep(120);
+        }
         const complete = GLib.build_filenamev([GLib.get_home_dir(), 'gtk-passed']);
         for (let i = 0; i < 480 && !GLib.file_test(complete, GLib.FileTest.EXISTS); i++)
             await sleep(250);

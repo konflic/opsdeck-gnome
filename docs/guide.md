@@ -23,11 +23,13 @@ The panel can show CPU usage, memory usage or CPU temperature. The System view s
 
 ### Disk Space Analyzer
 
-Click a disk in **System** to see its capacity. Only **Analyze** starts a scan. Mount an unmounted disk first, then reopen it from System. Choose **Cancel** or close the window to stop. Results stay in memory until you analyze again or close the window.
+Click a disk in **System** to open its own window. You can switch modules, close the dashboard or open another disk without interrupting the first window. Mount an unmounted disk first, then reopen it from System.
 
-![Folder sizes and shares on a sample disk](screenshots/disk-analyzer.png)
+Only **Analyze** starts a scan. The largest files found so far appear while the scan runs. Choose **Cancel** or close the analyzer to stop. Once the list is ready, you can stop the duplicate check separately. Results stay in memory until you analyze again or close the analyzer.
 
-- **Folders** shows each folder’s share of the measured space. Click a folder to explore it and use the up arrow to return. **Files here** counts files directly in this folder. The chart keeps the 4,096 largest folders and combines the rest under **Other folders**.
+![Files and folders sorted by size on a sample disk](screenshots/disk-analyzer.png)
+
+- **Files & Folders** lists individual files and folders by size on disk, largest first. **Share** shows the percentage of the current folder each item occupies. Click a folder to explore it and use the up arrow to return. The page arrows move through 100 items at a time without rescanning. The chart covers the entire folder, with smaller entries grouped in gray.
 - **Large Files** lists up to 100 files by allocated space. Copy a full path to locate a file.
 - **Duplicates** compares files of the same size by content. The default minimum is 1 MiB. Choose 10 MiB, **All sizes** or **Skip** before analyzing. You can browse folders and files while the check runs. Expand a group to see up to 20 paths. Extra bytes reflect file lengths and can differ from the space that deleting copies would free.
 
