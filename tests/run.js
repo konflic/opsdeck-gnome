@@ -16,7 +16,7 @@ import {escalate, isGone, isSessionCritical, signalBlocker} from '../extension/l
 import {self} from '../extension/lib/subprocess.js';
 import {Scope} from '../extension/lib/scope.js';
 import {updateDue} from '../extension/lib/updates.js';
-import {defaults, moveBlock, readProfile, serializeProfile, validateProfile} from '../extension/lib/panelLayout.js';
+import {defaults, moveBlock, readProfile, serializeProfile, taskState, validateProfile} from '../extension/lib/panelLayout.js';
 import {missingTool} from '../extension/lib/availability.js';
 import {Hub, SOURCE_IDS} from '../extension/lib/hub.js';
 import {cpuPercent, describeCmdline, diskInventory, formatBytes, formatRate, netRates, parseLoadavg, parseMeminfo, parseMounts, parseNetDev,
@@ -69,6 +69,35 @@ test('panel edits keep the original layout intact and fit icons to the panel', (
     eq(saved.enabled, false);
 });
 
+test('taskbar distinguishes pinned, background, active and focused apps across windows', () => {
+    const here = {located_on_workspace: workspace => workspace === 1};
+    const minimized = {...here, minimized: true};
+    const elsewhere = {located_on_workspace: workspace => workspace === 2};
+    eq(taskState([], null, 1), null);
+    eq(taskState([elsewhere, minimized], null, 1), 'running');
+    eq(taskState([elsewhere, minimized], null, 2), 'active');
+    eq(taskState([minimized, here], elsewhere, 1), 'active');
+    eq(taskState([elsewhere, here], here, 1), 'focused');
+});
+
+test('taskbar preserves old focus and hover preferences and round-trips the new controls', () => {
+    const load = raw => readProfile({get_string: () => raw, get_boolean: () => false});
+    const old = {enabled: true, groups: defaults().groups, edge: 'Top', height: 36, size: 25, padding: 3,
+        idle: 0, active: 80, background: '#151219', icons: 'Symbolic', deck: 'Grid', secondary: false,
+        marker: 'Underline', previews: false};
+    const p = load(JSON.stringify(old));
+    eq([p.focusedMarker, p.hoverMode, p.icons, p.size], ['Underline', 'App name', 'Symbolic', 25]);
+    eq([p.iconGap, p.iconPadding, p.hoverDelay, p.runningMarker, p.activeMarker], [0, 2, 400, 'Dot', 'Dot']);
+    const changed = {...p, focusedMarker: 'None', activeMarker: 'Dash', runningColor: '#112233',
+        iconGap: 12, iconPadding: 8, hoverDelay: 0, hoverMode: 'Off', focusHighlight: false, hoverHighlight: false};
+    for (const legacy of [true, false]) {
+        const raw = serializeProfile(changed, legacy);
+        eq(load(raw), changed);
+        eq(JSON.parse(raw).previews, false);
+        eq(JSON.parse(raw).marker, 'Dash');
+    }
+});
+
 test('keyboard language follows the old status block and saves independent moves across upgrades', () => {
     const load = raw => readProfile({get_string: () => raw, get_boolean: () => false});
     const old = {...defaults(), groups: [['deck', 'clock'], ['apps'], ['tray', 'system'], ['grid', 'overview', 'desktop']]};
@@ -105,6 +134,13 @@ test('panel refuses missing or repeated blocks, hidden controls and invalid styl
         () => validateProfile({...p, groups: [['clock'], ['clock'], ...p.groups.slice(2)]}),
         () => validateProfile({...p, background: '#000000; color: red'}),
         () => validateProfile({...p, padding: -1}),
+        () => validateProfile({...p, runningColor: '#123456; color: red'}),
+        () => validateProfile({...p, activeMarker: 'Circle'}),
+        () => validateProfile({...p, iconGap: 1.5}),
+        () => validateProfile({...p, iconPadding: -1}),
+        () => validateProfile({...p, hoverMode: 'unknown'}),
+        () => validateProfile({...p, hoverDelay: 2001}),
+        () => validateProfile({...p, hoverHighlight: 'false'}),
         () => validateProfile({...p, overrides: {'launcher.desktop': '/tmp/icon.svg'}}),
     ]) {
         let rejected = false;

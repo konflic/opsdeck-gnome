@@ -11,6 +11,10 @@ Monitor your system, follow live logs, and manage containers and packages from t
   <img src="docs/screenshots/system.png" alt="OpsDeck showing CPU and network activity, memory, GPU usage and three disk tiles">
 </picture>
 
+## What’s new in [1.18.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.18.0)
+
+Open [Taskbar settings](docs/guide.md#taskbar-settings) from the gear beside **Taskbar** in **Panel → Layout**. Choose a marker and color for running, active and focused apps, adjust icon spacing and padding, and set what appears on hover. Changes apply immediately across displays.
+
 ## What’s new in [1.17.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.17.0)
 
 Open [Notes](docs/guide.md#notes) to write, edit and search local notes. Choose **Hidden** to encrypt titles and text with a PIN or passphrase. Hidden notes lock when you leave the section or close the dashboard.
@@ -123,7 +127,7 @@ System detects USB drives as you plug them in. CPU and APT keep your place durin
 
 ## Install
 
-[Download the 1.17.0 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.17.0.zip), extract it, and run this in the extracted folder.
+[Download the 1.18.0 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.18.0.zip), extract it, and run this in the extracted folder.
 
 ```sh
 sh install.sh

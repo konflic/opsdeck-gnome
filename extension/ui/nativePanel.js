@@ -244,8 +244,7 @@ export class NativePanel {
             const zone = p.groups.findIndex(group => group.includes('apps'));
             const room = zone === 1 ? monitor.width - 2 * Math.max(left, right) - center :
                 (monitor.width - center) / 2 - (zone === 0 ? left : right);
-            const capacity = Math.max(1, Math.floor((room + tasks.actor.get_preferred_width(-1)[1] - 8) /
-                ((p.size + 5) * this._scale)));
+            const capacity = tasks.capacityFor(room + tasks.actor.get_preferred_width(-1)[1] - 8, this._scale);
             if (tasks.capacity !== capacity) {
                 tasks.capacity = capacity;
                 tasks.sync();

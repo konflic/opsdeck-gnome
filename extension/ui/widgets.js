@@ -41,6 +41,15 @@ export function button({label: text, iconName, styleClass = 'opsdeck-button',
     return b;
 }
 
+export function colorButton(change) {
+    const widget = new Gtk.ColorButton({use_alpha: false, valign: Gtk.Align.CENTER});
+    widget.connect('color-set', () => {
+        const c = widget.rgba;
+        change('#' + [c.red, c.green, c.blue].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join(''));
+    });
+    return widget;
+}
+
 export function chip(text, variant = '') {
     return label(text, `opsdeck-chip opsdeck-chip-${variant}`);
 }

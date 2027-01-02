@@ -6,8 +6,9 @@ import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk?version=4.0';
 
 import {BLOCKS, defaults, moveBlock, readProfile, REQUIRED, serializeProfile, validateProfile, ZONES} from '../../lib/panelLayout.js';
-import {button, clear, hbox, label, vbox} from '../widgets.js';
+import {button, clear, colorButton, hbox, label, vbox} from '../widgets.js';
 import {SourceView} from './base.js';
+import {TaskbarSettings} from './taskbarSettings.js';
 
 const ICONS = {clock: 'logs', apps: 'modules', deck: 'compact', tray: 'ports', language: 'language', system: 'settings'};
 
@@ -43,12 +44,8 @@ export class PanelView extends SourceView {
             if (this._profile && this._profile.enabled !== this._enabled.active)
                 this._change({enabled: this._enabled.active});
         });
-        this._undo = button({label: 'Undo', accessibleName: 'Undo last panel change', sensitive: false, onClick: () => {
-            if (this._history.length && this._write(this._history.at(-1))) {
-                this._history.pop();
-                this.render();
-            }
-        }});
+        this._undo = button({label: 'Undo', accessibleName: 'Undo last panel change', sensitive: false,
+            onClick: () => this._undoChange()});
         const description = vbox({spacing: 2, hexpand: true});
         description.append(label('Use OpsDeck panel', 'heading'));
         this._message = label('', 'opsdeck-meta', {wrap: true, ellipsize: 0});
@@ -75,6 +72,13 @@ export class PanelView extends SourceView {
             this._profile = defaults();
         }
         this._enabled.active = this._profile.enabled;
+    }
+
+    _undoChange() {
+        if (this._history.length && this._write(this._history.at(-1))) {
+            this._history.pop();
+            this.render();
+        }
     }
 
     _change(patch) {
@@ -129,6 +133,10 @@ export class PanelView extends SourceView {
         this._enabled.sensitive = Boolean(ready);
         this._undo.sensitive = Boolean(ready && this._history.length);
         this._tabsBox.sensitive = this._list.sensitive = Boolean(ready && this._profile?.enabled);
+        if (this._list.sensitive)
+            this._taskbar?.sync(this._profile, this._undo.sensitive);
+        else
+            this._taskbar?.window.close();
         if (!this._status)
             this._message.label = 'Waiting for GNOME Shell…';
         else if (this._status.blocked)
@@ -137,13 +145,14 @@ export class PanelView extends SourceView {
             this._message.label = this._status.error;
         else if (!this._profile?.enabled)
             this._message.label = 'GNOME manages the panel. Turn this on to customize it.';
-        else if (!this._status.language)
-            this._message.label = 'Sign out and back in once to apply keyboard placement. Other changes apply now.';
+        else if (!this._status.language || this._status.layoutVersion < 3)
+            this._message.label = 'Sign out and back in once to apply all panel settings.';
         else
             this._message.label = 'Changes apply immediately and save automatically.';
     }
 
     cancelDetails() {
+        this._taskbar?.window.close();
         this._profile = null;
         this._status = null;
     }
@@ -175,13 +184,24 @@ export class PanelView extends SourceView {
             this._setting('active', 'Near-window opacity (%)', [0, 100]);
             this._setting('secondary', 'Taskbar on other displays');
         } else {
-            this._setting('size', 'Icon size', [14, this._profile.height - 6]);
-            this._setting('icons', 'App icons', ['Full color', 'Symbolic']);
+            this._list.append(button({label: 'Taskbar settings…', onClick: () => this._openTaskbar()}));
             this._setting('deck', 'OpsDeck indicator', ['Compact', 'Grid', 'Counters']);
-            this._setting('marker', 'Focused app', ['Dash', 'Dot', 'Underline']);
-            this._setting('previews', 'Window previews on hover');
             this._favorites();
         }
+    }
+
+    _openTaskbar() {
+        if (!this._taskbar) {
+            this._taskbar = new TaskbarSettings(this.ctx.window, patch => this._change(patch), () => this._undoChange());
+            this._taskbar.window.connect('close-request', window => {
+                // GJS can finalize the closed dialog after its parent has gone away.
+                window.transient_for = null;
+                this._taskbar = null;
+                return false;
+            });
+            this._taskbar.sync(this._profile, this._undo.sensitive);
+        }
+        this._taskbar.window.present();
     }
 
     _favorites() {
@@ -230,11 +250,8 @@ export class PanelView extends SourceView {
         if (key === 'background') {
             const color = new Gdk.RGBA();
             color.parse(p[key]);
-            widget = new Gtk.ColorButton({rgba: color, use_alpha: false});
-            widget.connect('color-set', () => {
-                const c = widget.rgba;
-                change('#' + [c.red, c.green, c.blue].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join(''));
-            });
+            widget = colorButton(change);
+            widget.rgba = color;
         } else if (!options) {
             widget = new Gtk.Switch({active: p[key], valign: Gtk.Align.CENTER});
             widget.connect('notify::active', () => change(widget.active));
@@ -263,6 +280,9 @@ export class PanelView extends SourceView {
                 row.append(label('⠿', 'opsdeck-meta'));
                 row.append(new Gtk.Image({icon_name: 'opsdeck-' + ICONS[key], pixel_size: 20}));
                 row.append(label(name, 'heading', {hexpand: true}));
+                if (key === 'apps')
+                    row.append(button({iconName: 'opsdeck-settings', accessibleName: 'Taskbar settings',
+                        onClick: () => this._openTaskbar()}));
                 if (key === 'language') {
                     const settings = GioUnix.DesktopAppInfo.new('gnome-keyboard-panel.desktop');
                     if (settings) {

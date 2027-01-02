@@ -7,6 +7,8 @@ import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
+import {taskState} from '../lib/panelLayout.js';
+
 const APP_ID = 'io.github.konflic.OpsDeck';
 
 // A ZIP-only install lacks the desktop entry and icon theme installed by install.sh.
@@ -39,19 +41,19 @@ export class Taskbar {
         this._dashboard = this._apps.lookup_app(APP_ID + '.desktop') ?? bundledDashboard();
         this._theme = new St.IconTheme();
         this._manager = new PopupMenu.PopupMenuManager(Main.panel);
-        this._signals = [];
+        this._tracked = new WeakSet();
+        this._queueSync = () => {
+            if (!this._redraw)
+                this._redraw = scope.timeout(40, () => {
+                    this._redraw = 0;
+                    this.sync();
+                });
+        };
         for (const [object, signal] of [[this._favorites, 'changed'], [this._apps, 'app-state-changed'],
-            [Shell.WindowTracker.get_default(), 'tracked-windows-changed'], [global.display, 'notify::focus-window']]) {
-            const id = object.connect(signal, () => {
-                if (!this._redraw)
-                    this._redraw = scope.timeout(40, () => {
-                        this._redraw = 0;
-                        this.sync();
-                    });
-            });
-            this._signals.push(() => object.disconnect(id));
-        }
-        this.sync();
+            [Shell.WindowTracker.get_default(), 'tracked-windows-changed'], [global.display, 'notify::focus-window'],
+            [global.workspace_manager, 'active-workspace-changed']])
+            object.connectObject(signal, this._queueSync, this.actor);
+        this.updateAppearance(profile);
     }
 
     _activate(app) {
@@ -116,23 +118,27 @@ export class Taskbar {
 
     _preview(button, app) {
         this._clearTooltip();
-        this._hover = this._scope.timeout(400, () => {
+        if (this._profile.hoverMode === 'Off')
+            return;
+        this._hover = this._scope.timeout(this._profile.hoverDelay, () => {
             this._hover = 0;
             if (!button.hover || this._popup?.isOpen || Main.overview.visible)
                 return;
             const tip = new St.BoxLayout({style_class: 'opsdeck-preview'});
             this._tip = tip;
-            const win = windows(app).sort((a, b) => b.get_user_time() - a.get_user_time())[0];
-            const actor = this._profile.previews && win?.get_compositor_private();
-            if (actor?.mapped && actor.width && actor.height) {
-                const scale = Math.min(184 / actor.width, 112 / actor.height);
-                tip.add_child(new Clutter.Clone({source: actor, width: actor.width * scale, height: actor.height * scale}));
+            if (this._profile.hoverMode === 'Window preview') {
+                const win = windows(app).sort((a, b) => b.get_user_time() - a.get_user_time())[0];
+                const actor = win?.get_compositor_private();
+                if (actor?.mapped && actor.width && actor.height) {
+                    const scale = Math.min(184 / actor.width, 112 / actor.height);
+                    tip.add_child(new Clutter.Clone({source: actor, width: actor.width * scale, height: actor.height * scale}));
+                }
             }
             tip.add_child(new St.Label({text: app.get_name(), y_align: Clutter.ActorAlign.CENTER}));
             Main.layoutManager.addChrome(tip, {trackFullscreen: true});
             const [x, y] = button.get_transformed_position();
             const m = this._monitor;
-            tip.set_position(Math.max(m.x, Math.min(x - tip.width / 2, m.x + m.width - tip.width)),
+            tip.set_position(Math.max(m.x, Math.min(x + (button.width - tip.width) / 2, m.x + m.width - tip.width)),
                 this._profile.edge === 'Bottom' ? y - tip.height - 5 : y + button.height + 5);
         });
     }
@@ -151,15 +157,15 @@ export class Taskbar {
                 icon.add_effect(new Clutter.DesaturateEffect({factor: 1}));
         }
         const content = new St.Widget({layout_manager: new Clutter.BinLayout()});
+        icon.set_x_expand(true);
+        icon.set_x_align(Clutter.ActorAlign.CENTER);
         icon.set_y_expand(true);
         icon.set_y_align(Clutter.ActorAlign.CENTER);
         content.add_child(icon);
         const button = new St.Button({child: content, can_focus: true, track_hover: true, accessible_name: app.get_name(),
             style_class: 'opsdeck-task', button_mask: St.ButtonMask.ONE | St.ButtonMask.TWO | St.ButtonMask.THREE});
-        button._marker = new St.Widget({x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.CENTER,
-            y_align: this._profile.edge === 'Bottom' ? Clutter.ActorAlign.END : Clutter.ActorAlign.START});
+        button._marker = new St.Widget({x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.CENTER});
         content.add_child(button._marker);
-        button.set_style(`width: ${this._profile.size + 4}px;`);
         button.connect('clicked', (_b, n) => {
             this._clearTooltip();
             if (n === 3)
@@ -176,10 +182,22 @@ export class Taskbar {
     updateAppearance(profile) {
         const old = this._profile;
         this._profile = profile;
+        this._clearTooltip();
+        this.actor.set_style(`spacing: ${profile.iconGap}px;`);
+        this.actor.style_class = profile.hoverHighlight ? 'opsdeck-taskbar opsdeck-hover' : 'opsdeck-taskbar';
         if (old.size !== profile.size || old.icons !== profile.icons ||
             JSON.stringify(old.overrides) !== JSON.stringify(profile.overrides))
             this._signature = null;
         this.sync();
+    }
+
+    get buttonWidth() {
+        return this._profile.size + 2 * this._profile.iconPadding;
+    }
+
+    capacityFor(width, scale) {
+        const gap = this._profile.iconGap;
+        return Math.max(2, Math.floor((width / scale + gap) / (this.buttonWidth + gap)));
     }
 
     sync() {
@@ -187,8 +205,8 @@ export class Taskbar {
             windows(app).some(win => win.get_gtk_application_id() !== APP_ID));
         const apps = [...new Set([this._dashboard, ...this._favorites.getFavorites(), ...running])];
         // Reserve room for both the dashboard and the overflow menu.
-        const max = Math.max(2, this.capacity ?? 24);
-        const signature = JSON.stringify([max, apps.map(a => a.get_id())]);
+        const max = this.capacity ?? 24;
+        const signature = JSON.stringify([Math.min(max, apps.length), apps.map(a => a.get_id())]);
         if (this._signature !== signature) {
             this._signature = signature;
             this._clearTooltip();
@@ -202,25 +220,42 @@ export class Taskbar {
                 return {btn, app};
             });
             if (visible < apps.length) {
-                const more = new St.Button({label: '•••', accessible_name: 'More applications',
+                const more = new St.Button({child: new St.Icon({icon_name: 'view-more-symbolic', icon_size: this._profile.size}),
+                    accessible_name: 'More applications',
                     can_focus: true, style_class: 'opsdeck-task'});
                 more.connect('clicked', () => this._menu(more, apps.slice(visible)));
                 this.actor.add_child(more);
             }
+            this._appliedWidth = null;
         }
+        if (this._appliedWidth !== this.buttonWidth) {
+            this._appliedWidth = this.buttonWidth;
+            for (const child of this.actor.get_children())
+                child.set_style(`width: ${this.buttonWidth}px;`);
+        }
+        const p = this._profile;
+        const workspace = global.workspace_manager.get_active_workspace();
         for (const {btn, app} of this._buttons) {
             const list = windows(app);
-            const focused = list.includes(global.display.focus_window);
-            const marker = focused ? this._profile.marker.toLowerCase() : 'dot';
-            btn.style_class = 'opsdeck-task' + (focused ? ' focused' : '');
-            const width = marker === 'dot' ? 3 : marker === 'dash' ? 12 : this._profile.size;
-            btn._marker.visible = list.length > 0;
-            btn._marker.set_style(`width: ${width}px; height: 3px; border-radius: 2px; background-color: ${focused ? '#ff8b4e' : '#f3f3f3'};`);
+            for (const win of list) {
+                if (!this._tracked.has(win)) {
+                    win.connectObject('notify::minimized', this._queueSync, 'workspace-changed', this._queueSync, this.actor);
+                    this._tracked.add(win);
+                }
+            }
+            const state = taskState(list, global.display.focus_window, workspace);
+            const marker = state ? p[`${state}Marker`] : 'None';
+            btn.style_class = 'opsdeck-task' + (p.focusHighlight && state === 'focused' ? ' focused' : '');
+            btn._marker.visible = marker !== 'None';
+            if (btn._marker.visible) {
+                const width = marker === 'Dot' ? 3 : marker === 'Dash' ? 12 : p.size;
+                btn._marker.y_align = p.edge === 'Bottom' ? Clutter.ActorAlign.END : Clutter.ActorAlign.START;
+                btn._marker.set_style(`width: ${width}px; height: 3px; border-radius: 2px; background-color: ${p[`${state}Color`]};`);
+            }
         }
     }
 
     destroy() {
-        this._signals.forEach(disconnect => disconnect());
         this._scope.clear(this._redraw);
         this._clearTooltip();
         this._popup?.destroy();

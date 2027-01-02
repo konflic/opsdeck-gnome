@@ -389,7 +389,40 @@ export default class SmokeDriver extends Extension {
                 if (y !== bar.monitor.y + bar.monitor.height - 37 || bar.actor.height !== 37 ||
                     bar.indicator._mode !== 'Grid' || bar.tasks._profile.size !== 25)
                     throw new Error('Appearance changes did not reach both displays');
+                const {btn} = dashboardTask(bar, true);
+                const next = btn.get_next_sibling();
+                if (btn.width !== 35 || (next && next.x - btn.x - btn.width !== 7))
+                    throw new Error(`Unexpected taskbar width or gap: ${btn.width}, ${next?.x - btn.x - btn.width}`);
+                if (btn._marker.width !== 25 || !btn._marker.get_style().includes('#2080ff'))
+                    throw new Error(`Focused indicator was not applied: ${btn._marker.get_style()} (${btn._marker.width})`);
+                if (bar.tasks.actor.has_style_class_name('opsdeck-hover') || bar.tasks.capacityFor(118, 1) !== 2 ||
+                    bar.tasks.capacityFor(238, 2) !== 3)
+                    throw new Error('Incorrect taskbar highlight or capacity');
             }
+            const editedTasks = ext._native._bars[0].tasks;
+            const first = editedTasks._buttons[0].btn;
+            first.hover = true;
+            await sleep(250);
+            if (editedTasks._tip?.get_n_children() !== 1)
+                throw new Error('Expected only the app name on hover');
+            first.hover = false;
+            if (editedTasks._tip)
+                throw new Error('Taskbar tooltip did not close');
+            apply({...live, focusedMarker: 'None', focusHighlight: false, hoverMode: 'Off'});
+            await sleep(250);
+            first.hover = true;
+            if (editedTasks._hover || editedTasks._tip || first._marker.visible || first.has_style_class_name('focused'))
+                throw new Error('Disabled focus or hover effects still active');
+            first.hover = false;
+            apply({...live, hoverMode: 'Window preview', hoverDelay: 0});
+            await sleep(250);
+            first.hover = true;
+            await sleep(150);
+            if (!(editedTasks._tip?.get_first_child() instanceof Clutter.Clone))
+                throw new Error('Missing live taskbar preview');
+            first.hover = false;
+            apply(live);
+            await sleep(250);
             launcher.window.delete(global.get_current_time());
             await sleep(700);
             checkDash(37);

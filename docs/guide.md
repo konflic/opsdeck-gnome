@@ -195,9 +195,19 @@ The OpsDeck panel replaces GNOME’s dock in Activities, search and the app grid
 - **Layout** lets you drag blocks or use the arrows to reorder them. Choose Left, Center, Right or Hidden for each block. OpsDeck and Quick Settings stay accessible.
 - **Keyboard language** moves independently of **Status icons**. Click the language on either display to switch input sources. The gear on the row opens GNOME Keyboard settings. Hiding the indicator leaves keyboard shortcuts and configured languages intact. GNOME normally hides the indicator when only one layout is available.
 - **Appearance** controls the screen edge, panel height, spacing, background and opacity. Set different opacity levels for an empty desktop and for windows near the panel.
-- **Apps & icons** controls icon size, focus markers, hover previews and the OpsDeck indicator. Set an icon for each favorite or choose **Default** to restore its app icon.
+- **Apps & icons** opens **Taskbar settings** and controls the OpsDeck indicator. Set an icon for each favorite or choose **Default** to restore its app icon.
 
 Click **Undo** to step back through up to 50 changes in the current window. Changing panel preferences elsewhere clears the undo history. To restore the standard GNOME bar and dock, switch off **Use OpsDeck panel**. Turn it back on to reuse your layout.
+
+### Taskbar settings
+
+Click the gear beside **Taskbar** in **Layout** or go to **Apps & icons → Taskbar settings**. Changes apply on all displays and share the panel’s Undo history.
+
+- **App indicators** lets you choose a dot, dash, underline or no marker and a separate color for each state. **Focused** means the app has keyboard focus. **Active** means it has an unminimized window on this workspace without focus. **Running** covers apps whose windows are all minimized or on other workspaces. You can also turn off the focused app’s background highlight.
+- **Icons and spacing** controls icon style and size. **Gap between buttons** adds space outside the clickable areas. **Icon padding** adds clickable space on both sides of each icon.
+- **Hover** can show a window preview, just the app name or no pop-up. Set a delay from 0 to 2,000 milliseconds and choose whether to highlight the button under the pointer. If a preview is unavailable, the pop-up shows the app name.
+
+![Taskbar settings for app indicators, icon spacing and hover behavior](screenshots/taskbar-settings.png)
 
 OpsDeck stays first on the taskbar, even when the dashboard is closed. Click its icon on any display to open the dashboard there. This leaves your GNOME favorites unchanged.
 
