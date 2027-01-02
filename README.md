@@ -11,6 +11,10 @@ Monitor your system, follow live logs, and manage containers and packages from t
   <img src="docs/screenshots/system.png" alt="OpsDeck showing CPU and network activity, memory, GPU usage and three disk tiles">
 </picture>
 
+## What’s new in [1.18.1](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.18.1)
+
+Extension preferences open again with Notes enabled. New hidden notebooks use a four-digit PIN and your GNOME keyring. Existing PINs and passphrases still work. Choosing **[Notes](docs/guide.md#notes) → Hidden → Reset PIN…** and confirming permanently deletes all hidden notes. Regular notes are unaffected.
+
 ## What’s new in [1.18.0](https://github.com/konflic/opsdeck-gnome/releases/tag/v1.18.0)
 
 Open [Taskbar settings](docs/guide.md#taskbar-settings) from the gear beside **Taskbar** in **Panel → Layout**. Choose a marker and color for running, active and focused apps, adjust icon spacing and padding, and set what appears on hover. Changes apply immediately across displays.
@@ -127,7 +131,7 @@ System detects USB drives as you plug them in. CPU and APT keep your place durin
 
 ## Install
 
-[Download the 1.18.0 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.18.0.zip), extract it, and run this in the extracted folder.
+[Download the 1.18.1 source ZIP](https://github.com/konflic/opsdeck-gnome/archive/refs/tags/v1.18.1.zip), extract it, and run this in the extracted folder.
 
 ```sh
 sh install.sh
@@ -157,7 +161,7 @@ Click the indicator on any monitor to bring the dashboard there. Choose modules 
 | [Appearance](docs/guide.md#appearance) | Preview and install themes, customize icons, cursors, wallpapers and fonts, and switch between profiles. |
 | [Panel](docs/screenshots/editor.png) | Move the language switcher, arrange blocks, style the taskbar and change favorite icons. |
 | [Autostart](docs/screenshots/autostart.png) | Add login apps, pause them or restore system defaults. |
-| [Notes](docs/guide.md#notes) | Write and search local notes. Protect hidden titles and text with a PIN or passphrase. |
+| [Notes](docs/guide.md#notes) | Write and search local notes. Protect hidden notes with a four-digit PIN and your desktop keyring. |
 | [Clipboard](docs/screenshots/clipboard.png) | Pin copied text and files, hide previews or pause capture. History stays in memory. |
 
 Clipboard is opt-in. Pause capture before copying passwords. Docker uses your active context, which may be remote.

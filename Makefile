@@ -56,6 +56,14 @@ screenshots: pack
 prefs:
 	gnome-extensions prefs $(UUID)
 
+.PHONY: test-prefs-window
+test-prefs-window:
+	@set -e; d=$$(mktemp -d); trap 'rm -rf "$$d"' EXIT; \
+	cp -R extension "$$d/"; glib-compile-schemas --strict "$$d/extension/schemas"; \
+	HOME="$$d" XDG_RUNTIME_DIR="$$d" GSETTINGS_BACKEND=memory GDK_BACKEND=x11 GTK_A11Y=none \
+	GI_TYPELIB_PATH=/usr/lib/gnome-shell/girepository-1.0 LD_LIBRARY_PATH=/usr/lib/gnome-shell \
+	G_DEBUG=fatal-criticals GSK_RENDERER=cairo timeout 15s xvfb-run -a gjs -m tests/prefs-window.js "$$d/extension"
+
 log:
 	journalctl --user -f -o cat /usr/bin/gnome-shell | grep -i --line-buffered opsdeck
 

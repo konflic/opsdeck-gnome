@@ -107,6 +107,10 @@ fi
 
 export OPSDECK_UUID="$UUID" OPSDECK_SHOTS="${2:-}" LOG DRIVER
 dbus-run-session -- bash -euo pipefail -c '
+    if [[ -z "${PANEL_ONLY:-}" && -z "${PANEL_BOOT:-}" ]]; then
+        export GNOME_KEYRING_CONTROL="$XDG_RUNTIME_DIR/keyring"
+        printf "%s" "smoke-test" | gnome-keyring-daemon --unlock --components=secrets --control-directory="$GNOME_KEYRING_CONTROL"
+    fi
     gsettings --schemadir "$XDG_DATA_HOME/gnome-shell/extensions/$OPSDECK_UUID/schemas" set org.gnome.shell.extensions.opsdeck update-checks false
     gsettings set org.gnome.shell disable-user-extensions false
     if [[ -n "${PANEL_BOOT:-}" ]]; then

@@ -243,11 +243,15 @@ In **Settings → General → Status Area**, turn on **Custom horizontal spacing
 
 Open **Notes → Regular** for ordinary, unencrypted notes. Choose **Add note**, enter a title or text, and click **Save**. Click a note to read or edit it. Search matches both the title and body in the current section. The trash button asks for confirmation before deleting a note.
 
-To keep a note private, start in **Notes → Hidden**. Set and confirm one PIN for all hidden notes, then choose **Add note**. Use at least eight digits or a longer passphrase. **If you forget the PIN, the hidden notes cannot be recovered.** A long, unique passphrase gives better protection if someone gets a copy of the file.
+To keep a note private, open **Notes → Hidden**. Enter and confirm a four-digit PIN, then choose **Add note**. Leading zeros are allowed. Keep access to your original desktop keyring. Unlocking requires both the PIN and a random secret saved in that keyring.
+
+To start over, choose **Reset PIN…** while Hidden is locked or unlocked. Enter the new PIN twice and confirm **Delete hidden notes and reset PIN**. **Resetting permanently removes all hidden notes.** Regular notes stay intact. If you forget the PIN, you can reset it without reading the old notes.
+
+Older notebooks still accept their original PIN or passphrase. Save anything you want to keep before resetting to a four-digit PIN.
 
 Click **Lock** when you finish. Switching to Regular, leaving Notes, disabling the module or closing the dashboard also locks hidden notes. Minimizing the window leaves the section open. While unlocked, notes can appear in window previews. Text you copy can remain in clipboard history.
 
-OpsDeck stores notes under `$XDG_DATA_HOME/opsdeck/notes`, normally `~/.local/share/opsdeck/notes`. The two notebooks are separate and each can hold up to 8 MiB. `regular.json` contains plain text. `hidden.enc` encrypts the entire hidden notebook, including titles, using AES-256-GCM and a key derived from the PIN with scrypt. OpsDeck does not save the PIN or key. Disabling Notes keeps both files.
+OpsDeck stores notes under `$XDG_DATA_HOME/opsdeck/notes`, normally `~/.local/share/opsdeck/notes`. Each notebook can hold up to 8 MiB. `regular.json` contains plain text. `hidden.enc` encrypts the entire hidden notebook, including titles, using AES-256-GCM. For four-digit PINs, scrypt derives the encryption key from the PIN and the keyring secret. OpsDeck does not save the PIN or the derived key. Disabling Notes keeps both files.
 
 ![Setting a PIN for hidden notes in OpsDeck](screenshots/notes.png)
 

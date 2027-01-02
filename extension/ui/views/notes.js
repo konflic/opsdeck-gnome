@@ -7,6 +7,15 @@ import {openNotebook} from '../../sources/notes.js';
 import {banner, button, clear, emptyState, hbox, label, vbox} from '../widgets.js';
 import {SourceView} from './base.js';
 
+function pinEntry(placeholder) {
+    return new Gtk.Entry({placeholder_text: placeholder, visibility: false, buffer: new Gtk.PasswordEntryBuffer(),
+        input_purpose: Gtk.InputPurpose.DIGITS, input_hints: Gtk.InputHints.PRIVATE, enable_undo: false});
+}
+
+function validPin(value) {
+    return /^[0-9]{4}$/u.test(value);
+}
+
 export class NotesView extends SourceView {
     constructor(ctx) {
         super(ctx, 'notes');
@@ -86,6 +95,7 @@ export class NotesView extends SourceView {
             this._closeEditor();
             this._notes = result.notes;
             this._setup = result.setup;
+            this._legacy = result.legacy;
             if (this._entry)
                 this._entry.text = '';
         }
@@ -138,19 +148,26 @@ export class NotesView extends SourceView {
         const box = vbox({css_classes: ['opsdeck-usage'], spacing: 12, margin_top: 24});
         box.append(new Gtk.Image({icon_name: 'opsdeck-lock', pixel_size: 36}));
         box.append(label(setup ? 'Protect hidden notes' : 'Hidden notes are locked', 'title-3', {xalign: 0.5}));
-        box.append(label(setup
-            ? 'Use at least 8 digits or a longer passphrase for all hidden notes. If you forget it, the notes cannot be recovered.'
-            : 'Enter your PIN to read and edit hidden notes.', 'opsdeck-meta',
-        {wrap: true, ellipsize: 0, xalign: 0.5, justify: Gtk.Justification.CENTER}));
-        const pin = this._pin = new Gtk.PasswordEntry({placeholder_text: setup ? 'New PIN' : 'PIN', enable_undo: false});
+        const hint = setup ? 'Choose a four-digit PIN. You’ll also need your login keyring to unlock these notes.'
+            : this._legacy ? 'Enter your existing PIN or passphrase.' : 'Enter your four-digit PIN.';
+        box.append(label(hint, 'opsdeck-meta', {wrap: true, ellipsize: 0, xalign: 0.5, justify: Gtk.Justification.CENTER}));
+        const pin = this._pin = this._legacy ? new Gtk.PasswordEntry({placeholder_text: 'PIN or passphrase', enable_undo: false})
+            : pinEntry(setup ? 'New PIN' : 'PIN');
         box.append(pin);
-        const repeat = this._repeat = new Gtk.PasswordEntry({placeholder_text: 'Confirm PIN', enable_undo: false, visible: setup});
+        const repeat = this._repeat = pinEntry('Confirm PIN');
+        repeat.visible = setup;
         box.append(repeat);
         const warning = banner(this._error ?? '');
         warning.visible = Boolean(this._error);
         box.append(warning);
         const submit = () => {
             const value = pin.text;
+            if (!this._legacy && !validPin(value)) {
+                warning.label = 'Enter exactly four digits.';
+                warning.visible = true;
+                pin.grab_focus();
+                return;
+            }
             if (setup && value !== repeat.text) {
                 warning.label = 'The PINs do not match.';
                 warning.visible = true;
@@ -164,6 +181,8 @@ export class NotesView extends SourceView {
         pin.connect('activate', () => setup ? repeat.grab_focus() : submit());
         repeat.connect('activate', submit);
         box.append(button({label: setup ? 'Set PIN' : 'Unlock', styleClass: 'suggested-action', onClick: submit}));
+        if (!setup)
+            box.append(this._resetButton());
         this._list.append(new Adw.Clamp({child: box, maximum_size: 440, tightening_threshold: 360}));
     }
 
@@ -177,8 +196,13 @@ export class NotesView extends SourceView {
                     this._rows();
             });
             this._list.append(this._entry);
-            this._list.append(label(this._hidden ? 'Hidden notes lock when you leave this section.' :
-                'Regular notes are stored on this device without encryption.', 'opsdeck-meta', {wrap: true, ellipsize: 0}));
+            const info = hbox();
+            const hint = this._hidden ? 'Hidden notes lock when you leave this section.' :
+                'Regular notes are stored on this device without encryption.';
+            info.append(label(hint, 'opsdeck-meta', {wrap: true, ellipsize: 0, hexpand: true}));
+            if (this._hidden)
+                info.append(this._resetButton());
+            this._list.append(info);
             this._results = vbox();
             this._list.append(this._results);
         }
@@ -207,21 +231,51 @@ export class NotesView extends SourceView {
         }
     }
 
+    _resetButton() {
+        return button({label: 'Reset PIN…', styleClass: 'flat', onClick: () => {
+            const fields = vbox();
+            const pin = pinEntry('New PIN');
+            const repeat = pinEntry('Confirm PIN');
+            fields.append(pin);
+            fields.append(repeat);
+            const dialog = this._confirmation('Reset PIN and delete all hidden notes?',
+                'This permanently deletes every hidden note. Regular notes are unaffected. Enter a new four-digit PIN twice.',
+                'Delete hidden notes and reset PIN', confirmed => {
+                    if (confirmed && validPin(pin.text) && pin.text === repeat.text)
+                        this._request({action: 'reset', deleteHidden: true, pin: pin.text});
+                    pin.text = repeat.text = '';
+                });
+            dialog.extra_child = fields;
+            const validate = () => dialog.set_response_enabled('delete', validPin(pin.text) && pin.text === repeat.text);
+            pin.connect('changed', validate);
+            repeat.connect('changed', validate);
+            validate();
+            dialog.present();
+            pin.grab_focus();
+        }});
+    }
+
     _delete(note) {
+        this._confirmation('Delete this note?', 'This action cannot be undone.', 'Delete', confirmed => {
+            if (confirmed)
+                this._request({action: 'delete', id: note.id});
+        }).present();
+    }
+
+    _confirmation(heading, body, accept, done) {
         const dialog = this._confirm = new Adw.MessageDialog({transient_for: this.ctx.window, modal: true,
-            heading: 'Delete this note?', body: 'This action cannot be undone.'});
+            heading, body});
         dialog.add_response('cancel', 'Cancel');
-        dialog.add_response('delete', 'Delete');
-        dialog.close_response = 'cancel';
+        dialog.add_response('delete', accept);
+        dialog.default_response = dialog.close_response = 'cancel';
         dialog.set_response_appearance('delete', Adw.ResponseAppearance.DESTRUCTIVE);
         dialog.connect('response', (_d, response) => {
             this._confirm = null;
+            done(response === 'delete');
             dialog.transient_for = null;
             dialog.destroy();
-            if (response === 'delete')
-                this._request({action: 'delete', id: note.id});
         });
-        dialog.present();
+        return dialog;
     }
 
     _closeEditor() {

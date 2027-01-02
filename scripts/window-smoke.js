@@ -532,10 +532,10 @@ async function exercise({window, deck, hub, settings}) {
     await ready();
     await addNote('Shopping list', 'Milk and bread');
     await noteAction('Hidden');
-    const pin = '0912543861';
+    const pin = '0912';
     const confirmPin = find(notes.actor, w => w.placeholder_text === 'Confirm PIN');
     notes._pin.text = pin;
-    confirmPin.text = '00000000';
+    confirmPin.text = '0000';
     await noteAction('Set PIN');
     check(notes._setup && !notes._notes, 'PIN mismatch opened hidden notes');
     confirmPin.text = pin;
@@ -545,7 +545,7 @@ async function exercise({window, deck, hub, settings}) {
     const locked = () => !notes._notes && !notes._entry && !notes._results &&
         !find(notes.actor, w => w.label === 'Private title' || w.label === 'Hidden text');
     check(locked(), 'Locked notes left private data in the view');
-    notes._pin.text = '00000000';
+    notes._pin.text = '0000';
     await noteAction('Unlock');
     check(locked() && notes._error, 'Incorrect PIN accepted');
     notes._pin.text = pin;
@@ -588,6 +588,35 @@ async function exercise({window, deck, hub, settings}) {
     settings.set_boolean('enable-notes', true);
     await sleep(250);
     check(locked() && notes._pin, 'Enabling notes bypassed the lock');
+    const reset = async response => {
+        await noteAction('Reset PIN…');
+        const dialog = notes._confirm;
+        const first = find(dialog, w => w.placeholder_text === 'New PIN');
+        const second = find(dialog, w => w.placeholder_text === 'Confirm PIN');
+        first.text = second.text = '1a34';
+        check(!dialog.get_response_enabled('delete'), 'Accepted nonnumeric reset PIN');
+        first.text = '0123';
+        check(!dialog.get_response_enabled('delete'), 'Accepted mismatched reset PIN');
+        second.text = first.text;
+        check(dialog.get_response_enabled('delete'), 'Did not accept four digits with a leading zero');
+        dialog.response(response);
+        await ready();
+    };
+    await reset('cancel');
+    notes._pin.text = pin;
+    await noteAction('Unlock');
+    check(notes._notes.length === 1, 'Cancelling PIN reset lost hidden notes');
+    await reset('delete');
+    check(notes._notes.length === 0, 'Reset did not clear hidden notes');
+    await noteAction('Lock');
+    notes._pin.text = pin;
+    await noteAction('Unlock');
+    check(locked(), 'Old PIN still worked after reset');
+    notes._pin.text = '0123';
+    await noteAction('Unlock');
+    check(notes._notes.length === 0, 'New PIN did not open an empty notebook');
+    await noteAction('Regular');
+    check(notes._notes[0].title === 'Shopping list', 'Reset changed regular notes');
     console.log('SMOKE regular and hidden notes, PIN setup, unlock and automatic locking passed');
 
     const apt = await select('apt');

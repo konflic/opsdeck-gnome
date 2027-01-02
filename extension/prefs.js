@@ -71,9 +71,10 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
         page.add(panel);
         panel.add(this._switch(settings, 'show-panel-counters', 'Show counters'));
         for (const m of MODULES) {
-            if (['cpu', 'apt', 'flatpak', 'logs', 'autostart', 'panel', 'appearance', 'kubernetes', 'network'].includes(m.id) || missingTool(m.id))
-                continue; // Sampled only when visible.
-            const row = this._switch(settings, `show-${m.id}-counter`, m.title);
+            const key = `show-${m.id}-counter`;
+            if (!settings.settings_schema.has_key(key) || missingTool(m.id))
+                continue;
+            const row = this._switch(settings, key, m.title);
             settings.bind('show-panel-counters', row, 'sensitive', Gio.SettingsBindFlags.GET);
             panel.add(row);
         }
@@ -118,7 +119,8 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
                 this._kubernetesFolders(settings, group);
                 continue;
             }
-            if (missing || ['logs', 'autostart', 'panel', 'appearance', 'network', 'notes'].includes(m.id))
+            const interval = `refresh-interval-${m.id}`;
+            if (missing || (m.id !== 'clipboard' && !settings.settings_schema.has_key(interval)))
                 continue;
 
             const extra = m.id === 'clipboard' ? [
@@ -127,7 +129,7 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
                     'Hide text and file names and exclude them from search. Capture continues.'),
                 this._switch(settings, 'clipboard-paused', 'Pause capture', 'Existing items stay available.'),
                 this._switch(settings, 'clipboard-shortcut-enabled', 'Open with Ctrl+F9', 'Jump straight to clipboard search.'),
-            ] : [this._spin(settings, `refresh-interval-${m.id}`, 'Refresh every', 'Seconds')];
+            ] : [this._spin(settings, interval, 'Refresh every', 'Seconds')];
             if (m.id === 'apt') {
                 settings.bind('apt-auto-refresh', extra[0], 'visible', Gio.SettingsBindFlags.GET);
                 extra.unshift(this._switch(settings, 'apt-auto-refresh', 'Auto-refresh',

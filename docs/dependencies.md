@@ -28,7 +28,7 @@ OpsDeck checks local tools when it starts and when you open, refocus or refresh 
 | Kubernetes | Requires local `kubectl`. Opt in and choose trusted folders under Modules. Checks run in the dashboard while the tab is visible. Identity requires `kubectl auth whoami` support. |
 | Flatpak | The `flatpak` client enables the view even with no apps installed. |
 | Clipboard | GNOME Shell clipboard APIs. Opt in under Modules. |
-| Notes | Regular notes use system Python 3. Hidden notes also require the Python `cryptography` package (`python3-cryptography` on Ubuntu). If it is missing, hidden notes stay locked. |
+| Notes | Regular notes use system Python 3. Hidden notes require `python3-cryptography`. Four-digit PINs also need `python3-gi`, `gir1.2-secret-1` and an unlocked Secret Service keyring such as GNOME Keyring. |
 | Autostart | GIO and GLib read desktop entries on demand. No additional startup process runs. |
 | Appearance | Uses GNOME settings, system Python 3 for theme discovery and installation, and Python GIO for Trash. User Themes enables Shell selection. GIO monitors local theme folders while Appearance is open. Package lookup uses `dpkg-query`. |
 | Panel | GNOME Shell supplies the taskbar, favorites and window APIs. The editor uses GTK and GioUnix. |
@@ -46,12 +46,13 @@ The helper verifies the ZIP against GitHub’s SHA-256 digest and checks the ext
 
 ## Development
 
-- `make test` exercises installation and rollback with a simulated GitHub API and runs the GJS tests, SVG rendering, large-message and terminal checks, and schema validation. Notes tests use system Python 3 with `cryptography` and temporary notebooks to check encryption, incorrect PINs and damaged files.
+- `make test` exercises installation and rollback with a simulated GitHub API and runs the GJS tests, SVG rendering, large-message and terminal checks, and schema validation. Notes tests use temporary notebooks, a private D-Bus session and `gnome-keyring-daemon` to check encryption, resets and legacy passphrases.
 - `make test-disk-window` uses Xvfb and a temporary directory to verify independent analyzer windows, manual scans, file and folder pages, duplicate checks and cancellation.
 - `make test-network-window` uses Xvfb and simulated sockets, firewall commands and capture tools. It checks filtering, permission errors, private file creation, stopping and the capture viewer without recording live traffic.
 - The SSH file tests use `ssh-keygen` in a temporary home. `make test-ssh-window` also uses Xvfb and a fake terminal to check the GTK dialogs, public clipboard, identity picker and config changes.
 - `make test-kubernetes` runs the kubeconfig tests with a temporary home and fake client. `make test-kubernetes-window` also requires `xvfb-run` and exercises confirmation dialogs and Trash in GTK.
 - `make test-appearance-window` exercises the GTK controls, profile restore and theme lifecycle with a temporary home, memory settings and Xvfb.
+- `make test-prefs-window` opens GNOME extension preferences under Xvfb and checks the counter and Notes controls against the compiled schema using in-memory settings.
 - `make pack` writes the installable ZIP to `dist/`.
 - `make smoke` uses a temporary home and private D-Bus session to exercise two virtual displays. Docker, Flatpak, terminal and browser actions use test doubles.
 - `make screenshots` captures the window in a separate GNOME session with sample data.
