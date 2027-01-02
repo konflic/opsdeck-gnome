@@ -476,6 +476,85 @@ async function exercise({window, deck, hub, settings}) {
     click(appearance.actor, 'Overview');
     console.log('SMOKE appearance inventory, icon previews and profiles');
 
+    const notes = await select('notes');
+    const ready = async () => {
+        for (let i = 0; i < 100 && notes._busy; i++)
+            await sleep(50);
+        check(!notes._busy, 'Notes helper timed out');
+    };
+    const noteAction = async name => {
+        click(notes.actor, name);
+        await ready();
+    };
+    const addNote = async (title, body) => {
+        click(notes.actor, 'Add note');
+        find(notes._editor, w => w instanceof Gtk.Entry).text = title;
+        find(notes._editor, w => w instanceof Gtk.TextView).buffer.text = body;
+        click(notes._editor, 'Save');
+        await ready();
+        check(!notes._editor && find(notes.actor, w => w.label === title), 'Note was not saved');
+    };
+    await ready();
+    await addNote('Shopping list', 'Milk and bread');
+    await noteAction('Hidden');
+    const pin = '0912543861';
+    const confirmPin = find(notes.actor, w => w.placeholder_text === 'Confirm PIN');
+    notes._pin.text = pin;
+    confirmPin.text = '00000000';
+    await noteAction('Set PIN');
+    check(notes._setup && !notes._notes, 'PIN mismatch opened hidden notes');
+    confirmPin.text = pin;
+    await noteAction('Set PIN');
+    await addNote('Private title', 'Hidden text');
+    await noteAction('Lock');
+    const locked = () => !notes._notes && !notes._entry && !notes._results &&
+        !find(notes.actor, w => w.label === 'Private title' || w.label === 'Hidden text');
+    check(locked(), 'Locked notes left private data in the view');
+    notes._pin.text = '00000000';
+    await noteAction('Unlock');
+    check(locked() && notes._error, 'Incorrect PIN accepted');
+    notes._pin.text = pin;
+    await noteAction('Unlock');
+    check(find(notes.actor, w => w.label === 'Hidden text'), 'Correct PIN did not restore note');
+    await noteAction('Open note');
+    const body = find(notes._editor, w => w instanceof Gtk.TextView);
+    check(body.buffer.text === 'Hidden text', 'Editor did not restore note body');
+    body.buffer.text = 'Updated text';
+    click(notes._editor, 'Save');
+    await ready();
+    notes._entry.text = 'Hidden text';
+    check(!find(notes.actor, w => w.label === 'Private title'), 'Search matched old text');
+    notes._entry.text = 'updated';
+    check(find(notes.actor, w => w.label === 'Private title'), 'Search missed edited note');
+    await noteAction('Delete note');
+    notes._confirm.response('cancel');
+    check(notes._notes.length === 1, 'Cancelling deleted the note');
+    await noteAction('Delete note');
+    notes._confirm.response('delete');
+    await ready();
+    check(notes._notes.length === 0 && notes._entry.get_mapped(), 'Note deletion did not refresh the list');
+    await addNote('Private title', 'Hidden text');
+    await noteAction('Regular');
+    check(notes._notes.length === 1 && notes._notes[0].title === 'Shopping list', 'Regular notes changed');
+    await noteAction('Hidden');
+    notes._pin.text = pin;
+    click(notes.actor, 'Unlock');
+    deck.select('system');
+    await sleep(550);
+    check(locked() && !notes._channel, 'A pending unlock survived a module switch');
+    await select('notes');
+    await ready();
+    check(locked() && notes._pin, 'Reopening notes did not require a PIN');
+    notes._pin.text = pin;
+    await noteAction('Unlock');
+    settings.set_boolean('enable-notes', false);
+    await sleep(200);
+    check(locked() && !notes._channel && !deck._navButtons.notes.actor.visible, 'Disabled notes stayed open');
+    settings.set_boolean('enable-notes', true);
+    await sleep(250);
+    check(locked() && notes._pin, 'Enabling notes bypassed the lock');
+    console.log('SMOKE regular and hidden notes, PIN setup, unlock and automatic locking passed');
+
     const apt = await select('apt');
     for (let i = 0; i < 80 && !hub.state.apt.data; i++)
         await sleep(200);

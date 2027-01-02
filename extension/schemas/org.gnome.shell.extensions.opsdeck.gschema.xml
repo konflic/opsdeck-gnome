@@ -155,6 +155,10 @@
       <summary>Open clipboard history</summary>
     </key>
 
+    <key name="enable-notes" type="b">
+      <default>true</default>
+      <summary>Show local regular and PIN-protected notes</summary>
+    </key>
     <key name="enable-panel" type="b">
       <default>true</default>
       <summary>Show the Panel editor and allow native panel management</summary>

@@ -229,6 +229,18 @@ Window snapping uses GNOME’s native edge tiling. With Tiling Assistant disable
 
 In **Settings → General → Status Area**, turn on **Custom horizontal spacing** to set 0–12 pixels of padding on each side of status buttons. Disable the standalone Status Area Horizontal Spacing extension when using this option. Turning the option off restores theme defaults.
 
+## Notes
+
+Open **Notes → Regular** for ordinary, unencrypted notes. Choose **Add note**, enter a title or text, and click **Save**. Click a note to read or edit it. Search matches both the title and body in the current section. The trash button asks for confirmation before deleting a note.
+
+To keep a note private, start in **Notes → Hidden**. Set and confirm one PIN for all hidden notes, then choose **Add note**. Use at least eight digits or a longer passphrase. **If you forget the PIN, the hidden notes cannot be recovered.** A long, unique passphrase gives better protection if someone gets a copy of the file.
+
+Click **Lock** when you finish. Switching to Regular, leaving Notes, disabling the module or closing the dashboard also locks hidden notes. Minimizing the window leaves the section open. While unlocked, notes can appear in window previews. Text you copy can remain in clipboard history.
+
+OpsDeck stores notes under `$XDG_DATA_HOME/opsdeck/notes`, normally `~/.local/share/opsdeck/notes`. The two notebooks are separate and each can hold up to 8 MiB. `regular.json` contains plain text. `hidden.enc` encrypts the entire hidden notebook, including titles, using AES-256-GCM and a key derived from the PIN with scrypt. OpsDeck does not save the PIN or key. Disabling Notes keeps both files.
+
+![Setting a PIN for hidden notes in OpsDeck](screenshots/notes.png)
+
 ## Clipboard
 
 Enable **Settings → Modules → Clipboard** and optionally **Open with Ctrl+F9**. The module starts with an empty history. It stores up to 15 recent entries by default, configurable from 1 to 100. Pin up to 20 more with the star button.

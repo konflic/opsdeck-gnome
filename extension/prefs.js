@@ -38,6 +38,8 @@ const MODULES = [
         subtitle: 'Installed packages, dependencies and enabled APT repositories.'},
     {id: 'flatpak', title: 'Flatpak',
         subtitle: 'Browse installed apps and purge individual installations with confirmation.'},
+    {id: 'notes', title: 'Notes',
+        subtitle: 'Write regular notes or protect hidden notes with a PIN. Disabling this module keeps your saved notes.'},
     {id: 'clipboard', title: 'Clipboard',
         subtitle: 'Keep text and local file references in memory until disabled or the session ends. Unmarked passwords may be saved. Pause before copying secrets.'},
 ];
@@ -116,7 +118,7 @@ export default class OpsDeckPreferences extends ExtensionPreferences {
                 this._kubernetesFolders(settings, group);
                 continue;
             }
-            if (missing || ['logs', 'autostart', 'panel', 'appearance', 'network'].includes(m.id))
+            if (missing || ['logs', 'autostart', 'panel', 'appearance', 'network', 'notes'].includes(m.id))
                 continue;
 
             const extra = m.id === 'clipboard' ? [

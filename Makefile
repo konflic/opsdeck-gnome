@@ -18,6 +18,7 @@ test: pack test-kubernetes
 	gjs -m tests/run.js
 	python3 -IB tests/capture.py
 	python3 -IB tests/disk.py
+	/usr/bin/python3 -IB tests/notes.py
 	gjs -m tests/network.js
 	gjs -m tests/logs.js
 	gjs -m tests/autostart.js

@@ -16,6 +16,7 @@ import {FlatpakView} from './views/flatpak.js';
 import {KubernetesView} from './views/kubernetes.js';
 import {LogsView} from './views/logs.js';
 import {NetworkView} from './views/network.js';
+import {NotesView} from './views/notes.js';
 import {PanelView} from './views/panel.js';
 import {PortsView} from './views/ports.js';
 import {SshView} from './views/ssh.js';
@@ -34,6 +35,7 @@ const MODULES = {
     apt: ['APT', 'APT Packages', AptView],
     flatpak: ['Flatpak', 'Flatpak Apps', FlatpakView],
     clipboard: ['Clipboard', 'Clipboard', ClipboardView],
+    notes: ['Notes', 'Notes', NotesView],
     appearance: ['Appearance', 'Desktop Appearance', AppearanceView],
     panel: ['Panel', 'Panel', PanelView],
 };
@@ -158,7 +160,7 @@ export class Deck {
         this._leaveView();
         this._active = id;
         this._navButtons[id].actor.add_css_class('selected');
-        this._refresh.visible = id !== 'clipboard' && id !== 'apt' && id !== 'panel';
+        this._refresh.visible = !['clipboard', 'apt', 'panel', 'notes'].includes(id);
         this._heading.title = MODULES[id][1];
         this._stack.visible_child_name = id;
         this._scroll.vadjustment.value = 0;

@@ -28,6 +28,7 @@ OpsDeck checks local tools when it starts and when you open, refocus or refresh 
 | Kubernetes | Requires local `kubectl`. Opt in and choose trusted folders under Modules. Checks run in the dashboard while the tab is visible. Identity requires `kubectl auth whoami` support. |
 | Flatpak | The `flatpak` client enables the view even with no apps installed. |
 | Clipboard | GNOME Shell clipboard APIs. Opt in under Modules. |
+| Notes | Regular notes use system Python 3. Hidden notes also require the Python `cryptography` package (`python3-cryptography` on Ubuntu). If it is missing, hidden notes stay locked. |
 | Autostart | GIO and GLib read desktop entries on demand. No additional startup process runs. |
 | Appearance | Uses GNOME settings, system Python 3 for theme discovery and installation, and Python GIO for Trash. User Themes enables Shell selection. GIO monitors local theme folders while Appearance is open. Package lookup uses `dpkg-query`. |
 | Panel | GNOME Shell supplies the taskbar, favorites and window APIs. The editor uses GTK and GioUnix. |
@@ -45,7 +46,7 @@ The helper verifies the ZIP against GitHub’s SHA-256 digest and checks the ext
 
 ## Development
 
-- `make test` exercises installation and rollback with a simulated GitHub API and runs the GJS tests, SVG rendering, large-message and terminal checks, and schema validation.
+- `make test` exercises installation and rollback with a simulated GitHub API and runs the GJS tests, SVG rendering, large-message and terminal checks, and schema validation. Notes tests use system Python 3 with `cryptography` and temporary notebooks to check encryption, incorrect PINs and damaged files.
 - `make test-disk-window` uses Xvfb and a temporary directory to verify independent analyzer windows, manual scans, file and folder pages, duplicate checks and cancellation.
 - `make test-network-window` uses Xvfb and simulated sockets, firewall commands and capture tools. It checks filtering, permission errors, private file creation, stopping and the capture viewer without recording live traffic.
 - The SSH file tests use `ssh-keygen` in a temporary home. `make test-ssh-window` also uses Xvfb and a fake terminal to check the GTK dialogs, public clipboard, identity picker and config changes.

@@ -7,6 +7,8 @@ import {which} from './subprocess.js';
 // should still leave the module available for troubleshooting.
 export function missingTool(id, find = which, exists = path => GLib.file_test(path, GLib.FileTest.IS_REGULAR)) {
     switch (id) {
+    case 'notes':
+        return exists('/usr/bin/python3') ? null : 'Python 3';
     case 'cpu':
         return find('ps') ? null : 'procps (ps)';
     case 'logs':
